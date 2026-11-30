@@ -404,6 +404,9 @@ function ensureDataDir() {
 
 function getAuthSecret(): string {
   if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;
+  if (process.env.DATABASE_URL) {
+    return crypto.createHash("sha256").update(process.env.DATABASE_URL).digest("hex");
+  }
   ensureDataDir();
   if (fs.existsSync(SECRET_PATH)) {
     return fs.readFileSync(SECRET_PATH, "utf8").trim();

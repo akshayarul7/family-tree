@@ -85,15 +85,23 @@ export function AuthGate({ needsSetup, onAuthenticated }: AuthGateProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as { user?: PublicUser; error?: string };
+      const text = await res.text();
+      let data: { user?: PublicUser; error?: string } = {};
+      try {
+        data = JSON.parse(text) as { user?: PublicUser; error?: string };
+      } catch {
+        // Non-JSON response (e.g. 500 error page)
+      }
       if (!res.ok || !data.user) {
-        setError(data.error ?? "Authentication failed.");
+        setError(data.error ?? `Login failed (HTTP ${res.status}).`);
         setLoading(false);
         return;
       }
       onAuthenticated(data.user);
-    } catch {
-      setError("Network error. Please try again.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? `Network error: ${err.message}` : "Network error. Please try again."
+      );
       setLoading(false);
     }
   };
