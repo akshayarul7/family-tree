@@ -68,7 +68,7 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
 
   return (
     <div
-      className={`relative w-[220px] rounded-xl border bg-white px-3 py-2.5 transition-all duration-200 ${borderStyle} ${opacityClass}`}
+      className={`relative w-[220px] cursor-pointer rounded-xl border bg-white px-3 py-2.5 transition-all duration-200 ${borderStyle} ${opacityClass}`}
     >
       <Handle
         id="top"
