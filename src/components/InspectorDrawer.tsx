@@ -87,10 +87,7 @@ export function InspectorDrawer({
 
   const handleSaveLabel = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = labelDraft.trim();
-    if (trimmed) {
-      onSaveCustomLabel(person.id, trimmed);
-    }
+    onSaveCustomLabel(person.id, labelDraft.trim());
     setEditingLabel(false);
   };
 
@@ -220,28 +217,46 @@ export function InspectorDrawer({
           </div>
 
           {editingLabel ? (
-            <form onSubmit={handleSaveLabel} className="mt-2 flex gap-2">
-              <input
-                type="text"
-                value={labelDraft}
-                onChange={(e) => setLabelDraft(e.target.value)}
-                placeholder="e.g. Periyappa, Athai, Machan..."
-                autoFocus
-                className="flex-1 rounded-lg border border-teal-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-              />
+            <form onSubmit={handleSaveLabel} className="mt-2 space-y-2">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={labelDraft}
+                  onChange={(e) => setLabelDraft(e.target.value)}
+                  placeholder="Leave blank to call by name..."
+                  autoFocus
+                  className="flex-1 rounded-lg border border-teal-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                />
+                <button
+                  type="submit"
+                  className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-700"
+                >
+                  Save
+                </button>
+              </div>
               <button
-                type="submit"
-                className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-700"
+                type="button"
+                onClick={() => {
+                  onSaveCustomLabel(person.id, "");
+                  setEditingLabel(false);
+                }}
+                className="text-[11px] font-medium text-slate-500 underline hover:text-slate-800"
               >
-                Save
+                Keep blank (call by name)
               </button>
             </form>
           ) : (
             <div className="mt-1.5">
               <div className="flex items-center gap-2">
-                <span className="text-base font-semibold text-slate-900">
-                  {relationship.label}
-                </span>
+                {relationship.label === "" ? (
+                  <span className="text-sm italic text-slate-500">
+                    Call by name (blank)
+                  </span>
+                ) : (
+                  <span className="text-base font-semibold text-slate-900">
+                    {relationship.label}
+                  </span>
+                )}
                 {relationship.isCustom && (
                   <span className="rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-medium text-teal-800">
                     Custom

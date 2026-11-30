@@ -439,7 +439,7 @@ export function resolveRelationshipLabel(
   const side = inferSide(path, peopleMap);
 
   return {
-    label: custom?.label ?? tamil,
+    label: custom ? custom.label : tamil,
     englishLabel: english,
     isCustom: Boolean(custom),
     path,

@@ -262,7 +262,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     const res = await fetch("/api/labels", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ targetPersonId, label: "", viewerId }),
+      body: JSON.stringify({ targetPersonId, clear: true, viewerId }),
     });
     if (res.ok) {
       const { customLabels } = (await res.json()) as {

@@ -10,6 +10,7 @@ export async function POST(req: Request) {
   const body = (await req.json()) as {
     targetPersonId: string;
     label?: string;
+    clear?: boolean;
     viewerId?: string;
   };
 
@@ -22,13 +23,13 @@ export async function POST(req: Request) {
     session.role === "admin" && body.viewerId ? body.viewerId : session.personId;
 
   const db = await readDb();
-  const trimmed = body.label?.trim();
 
-  if (!trimmed) {
+  if (body.clear || body.label === undefined) {
     db.tree.customLabels = db.tree.customLabels.filter(
       (c) => !(c.viewerId === effectiveViewerId && c.targetPersonId === body.targetPersonId)
     );
   } else {
+    const trimmed = body.label.trim();
     const idx = db.tree.customLabels.findIndex(
       (c) => c.viewerId === effectiveViewerId && c.targetPersonId === body.targetPersonId
     );

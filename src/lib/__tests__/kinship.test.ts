@@ -57,4 +57,17 @@ describe("kinship engine", () => {
     const inLawSibPath = findShortestPath(SEED_FAMILY_DATA, "arjun", "karthik");
     expect(inLawSibPath?.map((s) => s.relation)).toEqual(["spouse", "sibling"]);
   });
+
+  it("supports an explicit blank custom label (call by name)", () => {
+    const withBlank = {
+      ...SEED_FAMILY_DATA,
+      customLabels: [
+        ...SEED_FAMILY_DATA.customLabels,
+        { id: "cl-blank", viewerId: "arjun", targetPersonId: "divya", label: "" },
+      ],
+    };
+    const res = resolveRelationshipLabel(withBlank, "arjun", "divya");
+    expect(res.isCustom).toBe(true);
+    expect(res.label).toBe("");
+  });
 });

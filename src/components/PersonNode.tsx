@@ -109,17 +109,19 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
           </div>
 
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${getSideBadgeClasses(
-                relationship.side,
-                isViewer
-              )}`}
-            >
-              {relationship.label}
-              {relationship.isCustom && (
-                <Pencil className="h-2.5 w-2.5 opacity-75" />
-              )}
-            </span>
+            {relationship.label !== "" && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${getSideBadgeClasses(
+                  relationship.side,
+                  isViewer
+                )}`}
+              >
+                {relationship.label}
+                {relationship.isCustom && (
+                  <Pencil className="h-2.5 w-2.5 opacity-75" />
+                )}
+              </span>
+            )}
             {isPendingSuggestion && (
               <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                 Pending
