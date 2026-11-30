@@ -100,11 +100,13 @@ async function ensurePgTables(pool: Pool): Promise<void> {
       name TEXT NOT NULL,
       email TEXT NOT NULL,
       password_hash TEXT NOT NULL,
+      person_id TEXT,
       note TEXT,
       status TEXT NOT NULL,
       created_at TEXT NOT NULL,
       reviewed_at TEXT
     );
+    ALTER TABLE account_requests ADD COLUMN IF NOT EXISTS person_id TEXT;
     CREATE TABLE IF NOT EXISTS suggestions (
       id TEXT PRIMARY KEY,
       submitted_by_user_id TEXT NOT NULL,
@@ -205,11 +207,12 @@ async function readDbPg(pool: Pool): Promise<FamilyDatabase> {
         name: string;
         email: string;
         password_hash: string;
+        person_id: string | null;
         note: string | null;
         status: string;
         created_at: string;
         reviewed_at: string | null;
-      }>("SELECT id, name, email, password_hash, note, status, created_at, reviewed_at FROM account_requests"),
+      }>("SELECT id, name, email, password_hash, person_id, note, status, created_at, reviewed_at FROM account_requests"),
       pool.query<{
         id: string;
         submitted_by_user_id: string;
@@ -272,6 +275,7 @@ async function readDbPg(pool: Pool): Promise<FamilyDatabase> {
       name: r.name,
       email: r.email,
       passwordHash: r.password_hash,
+      personId: r.person_id ?? undefined,
       note: r.note ?? undefined,
       status: r.status as PublicAccountRequest["status"],
       createdAt: r.created_at,
@@ -354,12 +358,13 @@ async function writeDbPg(pool: Pool, db: FamilyDatabase): Promise<void> {
 
     for (const r of db.accountRequests) {
       await client.query(
-        "INSERT INTO account_requests (id, name, email, password_hash, note, status, created_at, reviewed_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "INSERT INTO account_requests (id, name, email, password_hash, person_id, note, status, created_at, reviewed_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         [
           r.id,
           r.name,
           r.email,
           r.passwordHash,
+          r.personId ?? null,
           r.note ?? null,
           r.status,
           r.createdAt,
@@ -504,6 +509,7 @@ export function toPublicAccountRequest(r: StoredAccountRequest): PublicAccountRe
     id: r.id,
     name: r.name,
     email: r.email,
+    personId: r.personId,
     note: r.note,
     status: r.status,
     createdAt: r.createdAt,

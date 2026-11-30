@@ -16,19 +16,33 @@ export async function POST(req: Request) {
   }
 
   const body = (await req.json()) as {
-    name?: string;
+    personId?: string;
     email?: string;
     password?: string;
-    note?: string;
   };
 
-  const name = body.name?.trim();
+  const personId = body.personId?.trim();
   const email = body.email?.trim().toLowerCase();
   const password = body.password ?? "";
 
-  if (!name || !email || password.length < 4) {
+  if (!personId || !email || password.length < 4) {
     return NextResponse.json(
-      { error: "Name, email, and a password (at least 4 characters) are required." },
+      { error: "Please select your name, enter your email, and choose a password (at least 4 characters)." },
+      { status: 400 }
+    );
+  }
+
+  const person = db.tree.people.find((p) => p.id === personId);
+  if (!person) {
+    return NextResponse.json(
+      { error: "Selected family member was not found in the tree." },
+      { status: 400 }
+    );
+  }
+
+  if (db.users.some((u) => u.personId === personId)) {
+    return NextResponse.json(
+      { error: `${person.name} already has an active account. Try signing in.` },
       { status: 400 }
     );
   }
@@ -53,10 +67,10 @@ export async function POST(req: Request) {
 
   const request = {
     id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    name,
+    name: person.name,
     email,
+    personId: person.id,
     passwordHash: hashPassword(password),
-    note: body.note?.trim() || undefined,
     status: "pending" as const,
     createdAt: new Date().toISOString(),
   };

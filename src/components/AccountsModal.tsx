@@ -47,6 +47,9 @@ export function AccountsModal({
 
   const getDefaultPersonForRequest = (req: PublicAccountRequest): string => {
     if (linkByRequestId[req.id]) return linkByRequestId[req.id];
+    if (req.personId && people.some((p) => p.id === req.personId)) {
+      return req.personId;
+    }
     const nameMatch = people.find((p) =>
       p.name.toLowerCase().includes(req.name.toLowerCase())
     );

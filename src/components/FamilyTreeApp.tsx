@@ -40,6 +40,7 @@ import type {
   FamilyTreeData,
   Gender,
   Person,
+  PersonOption,
   PublicAccountRequest,
   PublicUser,
   RelativeRole,
@@ -865,23 +866,36 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
 export function FamilyTreeApp() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
+  const [peopleOptions, setPeopleOptions] = useState<PersonOption[]>([]);
   const [currentUser, setCurrentUser] = useState<PublicUser | null>(null);
 
-  useEffect(() => {
+  const refreshAuthMe = useCallback(() => {
     fetch("/api/auth/me")
       .then((res) => res.json())
-      .then((body: { user: PublicUser | null; needsSetup: boolean }) => {
-        setCurrentUser(body.user);
-        setNeedsSetup(body.needsSetup);
-        setCheckingAuth(false);
-      })
+      .then(
+        (body: {
+          user: PublicUser | null;
+          needsSetup: boolean;
+          peopleOptions?: PersonOption[];
+        }) => {
+          setCurrentUser(body.user);
+          setNeedsSetup(body.needsSetup);
+          setPeopleOptions(body.peopleOptions ?? []);
+          setCheckingAuth(false);
+        }
+      )
       .catch(() => setCheckingAuth(false));
   }, []);
+
+  useEffect(() => {
+    refreshAuthMe();
+  }, [refreshAuthMe]);
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setCurrentUser(null);
     setNeedsSetup(false);
+    refreshAuthMe();
   };
 
   if (checkingAuth) {
@@ -896,6 +910,7 @@ export function FamilyTreeApp() {
     return (
       <AuthGate
         needsSetup={needsSetup}
+        peopleOptions={peopleOptions}
         onAuthenticated={(user) => {
           setCurrentUser(user);
           setNeedsSetup(false);

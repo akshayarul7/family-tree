@@ -2,18 +2,22 @@
 
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, GitBranch, Lock, Mail, User } from "lucide-react";
-import type { FamilyTreeData, Gender, PublicUser } from "@/types/family";
+import type { FamilyTreeData, Gender, PersonOption, PublicUser } from "@/types/family";
 
 const LEGACY_STORAGE_KEY = "kudumbam-family-tree-v2";
 
 interface AuthGateProps {
   needsSetup: boolean;
+  peopleOptions: PersonOption[];
   onAuthenticated: (user: PublicUser) => void;
 }
 
-export function AuthGate({ needsSetup, onAuthenticated }: AuthGateProps) {
+export function AuthGate({ needsSetup, peopleOptions, onAuthenticated }: AuthGateProps) {
   const [mode, setMode] = useState<"signin" | "request">("signin");
   const [name, setName] = useState("");
+  const [requestPersonId, setRequestPersonId] = useState(
+    () => peopleOptions.find((p) => !p.hasAccount)?.id ?? ""
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [gender, setGender] = useState<Gender>("male");
@@ -56,7 +60,7 @@ export function AuthGate({ needsSetup, onAuthenticated }: AuthGateProps) {
         const res = await fetch("/api/auth/register-request", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, email, password }),
+          body: JSON.stringify({ personId: requestPersonId, email, password }),
         });
         const data = (await res.json()) as { error?: string };
         setLoading(false);
@@ -211,7 +215,7 @@ export function AuthGate({ needsSetup, onAuthenticated }: AuthGateProps) {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              {(needsSetup || mode === "request") && (
+              {needsSetup && (
                 <div>
                   <label className="block text-xs font-medium text-slate-700">
                     Your Full Name
@@ -223,9 +227,36 @@ export function AuthGate({ needsSetup, onAuthenticated }: AuthGateProps) {
                       required
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Vidhya"
+                      placeholder="e.g. Akshay"
                       className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                     />
+                  </div>
+                </div>
+              )}
+
+              {!needsSetup && mode === "request" && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Who are you in the family tree?
+                  </label>
+                  <div className="relative mt-1">
+                    <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <select
+                      required
+                      value={requestPersonId}
+                      onChange={(e) => setRequestPersonId(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                    >
+                      <option value="" disabled>
+                        Select your name...
+                      </option>
+                      {peopleOptions.map((p) => (
+                        <option key={p.id} value={p.id} disabled={p.hasAccount}>
+                          {p.name}
+                          {p.hasAccount ? " (Account already active)" : ""}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               )}

@@ -63,10 +63,17 @@ export interface PublicAccountRequest {
   id: string;
   name: string;
   email: string;
+  personId?: string;
   note?: string;
   status: AccountRequestStatus;
   createdAt: string;
   reviewedAt?: string;
+}
+
+export interface PersonOption {
+  id: string;
+  name: string;
+  hasAccount: boolean;
 }
 
 export type EditSuggestionType = "add_person" | "update_person" | "delete_person";
