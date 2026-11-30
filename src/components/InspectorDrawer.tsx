@@ -12,7 +12,14 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import type { FamilyTreeData, Gender, Person, RelativeRole, UserRole } from "@/types/family";
+import type {
+  EditSuggestion,
+  FamilyTreeData,
+  Gender,
+  Person,
+  RelativeRole,
+  UserRole,
+} from "@/types/family";
 import { resolveRelationshipLabel } from "@/lib/kinship";
 
 export type { RelativeRole };
@@ -22,6 +29,7 @@ interface InspectorDrawerProps {
   data: FamilyTreeData;
   viewerId: string;
   person: Person;
+  pendingSuggestion?: EditSuggestion;
   onClose: () => void;
   onSelectPerson: (personId: string) => void;
   onFocusPerson: (personId: string) => void;
@@ -30,6 +38,11 @@ interface InspectorDrawerProps {
   onClearCustomLabel: (targetPersonId: string) => void;
   onUpdatePerson: (updated: Person) => void;
   onDeletePerson: (personId: string) => void;
+  onEditPendingSuggestion?: (
+    suggestionId: string,
+    updates: { name: string; gender: Gender; birthDate?: string }
+  ) => Promise<string | null>;
+  onDeletePendingSuggestion?: (suggestionId: string) => Promise<void>;
   onOpenAddRelative: (anchorPersonId: string, role: RelativeRole) => void;
 }
 
@@ -38,6 +51,7 @@ export function InspectorDrawer({
   data,
   viewerId,
   person,
+  pendingSuggestion,
   onClose,
   onSelectPerson,
   onFocusPerson,
@@ -46,6 +60,8 @@ export function InspectorDrawer({
   onClearCustomLabel,
   onUpdatePerson,
   onDeletePerson,
+  onEditPendingSuggestion,
+  onDeletePendingSuggestion,
   onOpenAddRelative,
 }: InspectorDrawerProps) {
   const relationship = resolveRelationshipLabel(data, viewerId, person.id);
@@ -78,9 +94,18 @@ export function InspectorDrawer({
     setEditingLabel(false);
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nameDraft.trim()) return;
+    if (pendingSuggestion && onEditPendingSuggestion) {
+      await onEditPendingSuggestion(pendingSuggestion.id, {
+        name: nameDraft.trim(),
+        gender: genderDraft,
+        birthDate: birthDateDraft || undefined,
+      });
+      setEditingProfile(false);
+      return;
+    }
     const derivedYear = birthDateDraft
       ? Number(birthDateDraft.slice(0, 4))
       : person.birthYear;
@@ -131,6 +156,16 @@ export function InspectorDrawer({
 
       {/* Body */}
       <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+        {pendingSuggestion && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900">
+            <p className="font-semibold">Pending Admin Approval</p>
+            <p className="mt-0.5 text-[11px] text-amber-700">
+              Only you can see this person until approved. You can still add relatives
+              to them, edit their details, or delete this suggestion.
+            </p>
+          </div>
+        )}
+
         {/* Quick Actions */}
         <div className="flex gap-2">
           <button
@@ -364,11 +399,21 @@ export function InspectorDrawer({
               {!isViewer && (
                 <button
                   type="button"
-                  onClick={() => onDeletePerson(person.id)}
+                  onClick={() => {
+                    if (pendingSuggestion && onDeletePendingSuggestion) {
+                      onDeletePendingSuggestion(pendingSuggestion.id);
+                    } else {
+                      onDeletePerson(person.id);
+                    }
+                  }}
                   className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  {userRole === "admin" ? "Remove from Tree" : "Suggest Removal"}
+                  {pendingSuggestion
+                    ? "Delete Suggestion"
+                    : userRole === "admin"
+                      ? "Remove from Tree"
+                      : "Suggest Removal"}
                 </button>
               )}
             </div>

@@ -10,6 +10,7 @@ export interface PersonNodeData extends Record<string, unknown> {
   isSelected: boolean;
   isOnActivePath: boolean;
   isDimmed: boolean;
+  isPendingSuggestion?: boolean;
   hiddenInLawCount: number;
   isInLawExpanded: boolean;
   onToggleInLaw: (personId: string) => void;
@@ -152,6 +153,7 @@ export async function buildLayoutedGraph(params: {
   selectedPersonId: string | null;
   expandedInLawIds: Set<string>;
   expandAllInLaws: boolean;
+  pendingPersonIds?: Set<string>;
   onToggleInLaw: (personId: string) => void;
 }): Promise<{
   nodes: Node[];
@@ -164,6 +166,7 @@ export async function buildLayoutedGraph(params: {
     selectedPersonId,
     expandedInLawIds,
     expandAllInLaws,
+    pendingPersonIds,
     onToggleInLaw,
   } = params;
 
@@ -384,6 +387,7 @@ export async function buildLayoutedGraph(params: {
       isSelected: p.id === selectedPersonId,
       isOnActivePath,
       isDimmed: hasActiveHighlight && !isOnActivePath,
+      isPendingSuggestion: Boolean(pendingPersonIds?.has(p.id)),
       hiddenInLawCount,
       isInLawExpanded,
       onToggleInLaw,

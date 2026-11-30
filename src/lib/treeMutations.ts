@@ -8,7 +8,9 @@ export function applyAddPerson(
   prev: FamilyTreeData,
   payload: AddPersonPayload
 ): { nextTree: FamilyTreeData; newPersonId: string } {
-  const newId = `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const newId =
+    payload.provisionalPersonId ||
+    `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const derivedYear = payload.birthDate
     ? Number(payload.birthDate.slice(0, 4))
     : payload.birthYear;

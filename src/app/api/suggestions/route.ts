@@ -32,20 +32,41 @@ export async function POST(req: Request) {
 
   const db = await readDb();
   let summary = "";
+  let finalPayload: EditSuggestion["payload"];
 
   if (body.type === "add_person") {
-    const anchor = body.payload.anchorPersonId
-      ? db.tree.people.find((p) => p.id === body.payload.anchorPersonId)?.name
+    const provisionalPersonId =
+      body.payload.provisionalPersonId ??
+      `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const anchorId = body.payload.anchorPersonId;
+    let anchorName = anchorId
+      ? db.tree.people.find((p) => p.id === anchorId)?.name
       : undefined;
-    summary = anchor && body.payload.role
-      ? `Add ${body.payload.role} of ${anchor}: ${body.payload.name}`
-      : `Add person: ${body.payload.name}`;
+    if (anchorId && !anchorName) {
+      const pendingAnchor = db.suggestions.find(
+        (s) =>
+          s.status === "pending" &&
+          s.type === "add_person" &&
+          (s.payload as AddPersonPayload).provisionalPersonId === anchorId
+      );
+      anchorName = pendingAnchor
+        ? (pendingAnchor.payload as AddPersonPayload).name
+        : undefined;
+    }
+
+    summary =
+      anchorName && body.payload.role
+        ? `Add ${body.payload.role} of ${anchorName}: ${body.payload.name}`
+        : `Add person: ${body.payload.name}`;
+    finalPayload = { ...body.payload, provisionalPersonId };
   } else if (body.type === "update_person") {
     const target = db.tree.people.find((p) => p.id === body.targetPersonId);
     summary = `Update details for ${target?.name ?? body.payload.name}`;
+    finalPayload = body.payload;
   } else if (body.type === "delete_person") {
     const target = db.tree.people.find((p) => p.id === body.targetPersonId);
     summary = `Remove ${target?.name ?? "person"} from tree`;
+    finalPayload = { personId: body.targetPersonId };
   } else {
     return NextResponse.json({ error: "Invalid suggestion type." }, { status: 400 });
   }
@@ -56,10 +77,7 @@ export async function POST(req: Request) {
     submittedByName: session.name,
     type: body.type,
     targetPersonId: "targetPersonId" in body ? body.targetPersonId : undefined,
-    payload:
-      body.type === "delete_person"
-        ? { personId: body.targetPersonId }
-        : body.payload,
+    payload: finalPayload,
     summary,
     status: "pending",
     createdAt: new Date().toISOString(),

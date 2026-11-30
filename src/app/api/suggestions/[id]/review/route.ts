@@ -35,7 +35,20 @@ export async function POST(
 
   if (body.action === "approve") {
     if (suggestion.type === "add_person") {
-      const res = applyAddPerson(db.tree, suggestion.payload as AddPersonPayload);
+      const payload = suggestion.payload as AddPersonPayload;
+      if (
+        payload.anchorPersonId &&
+        !db.tree.people.some((p) => p.id === payload.anchorPersonId)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Please approve the pending relative first before approving this connected person.",
+          },
+          { status: 400 }
+        );
+      }
+      const res = applyAddPerson(db.tree, payload);
       db.tree = res.nextTree;
     } else if (suggestion.type === "update_person") {
       db.tree = applyUpdatePerson(db.tree, suggestion.payload as Person);

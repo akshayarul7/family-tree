@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { BLANK_FAMILY_DATA } from "@/data/seedFamily";
+import { overlayPendingSuggestions } from "@/lib/overlayPending";
 import {
   buildLayoutedGraph,
   PERSON_NODE_HEIGHT,
@@ -149,14 +150,25 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     });
   }, []);
 
+  const { displayTree, pendingPersonToSuggestionId } = useMemo(
+    () => overlayPendingSuggestions(data, suggestions, currentUser.id),
+    [data, suggestions, currentUser.id]
+  );
+
+  const pendingPersonIds = useMemo(
+    () => new Set(pendingPersonToSuggestionId.keys()),
+    [pendingPersonToSuggestionId]
+  );
+
   useEffect(() => {
     let cancelled = false;
     buildLayoutedGraph({
-      data,
+      data: displayTree,
       viewerId,
       selectedPersonId,
       expandedInLawIds,
       expandAllInLaws,
+      pendingPersonIds,
       onToggleInLaw: handleToggleInLaw,
     }).then((result) => {
       if (cancelled) return;
@@ -166,7 +178,15 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     return () => {
       cancelled = true;
     };
-  }, [data, viewerId, selectedPersonId, expandedInLawIds, expandAllInLaws, handleToggleInLaw]);
+  }, [
+    displayTree,
+    viewerId,
+    selectedPersonId,
+    expandedInLawIds,
+    expandAllInLaws,
+    pendingPersonIds,
+    handleToggleInLaw,
+  ]);
 
   const focusNodeOnCanvas = useCallback(
     (personId: string) => {
@@ -192,18 +212,24 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   }, [nodes, fitView]);
 
   const selectedPerson = useMemo(
-    () => data.people.find((p) => p.id === selectedPersonId) ?? null,
-    [data.people, selectedPersonId]
+    () => displayTree.people.find((p) => p.id === selectedPersonId) ?? null,
+    [displayTree.people, selectedPersonId]
   );
+
+  const selectedPendingSuggestion = useMemo(() => {
+    if (!selectedPersonId) return undefined;
+    const sugId = pendingPersonToSuggestionId.get(selectedPersonId);
+    return sugId ? suggestions.find((s) => s.id === sugId) : undefined;
+  }, [selectedPersonId, pendingPersonToSuggestionId, suggestions]);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q && sideFilter === "all") return [];
 
-    return data.people
+    return displayTree.people
       .map((p) => ({
         person: p,
-        rel: resolveRelationshipLabel(data, viewerId, p.id),
+        rel: resolveRelationshipLabel(displayTree, viewerId, p.id),
       }))
       .filter(({ person, rel }) => {
         if (sideFilter === "in-law" && rel.side !== "in-law") return false;
@@ -216,7 +242,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
         );
       })
       .slice(0, 10);
-  }, [data, viewerId, searchQuery, sideFilter]);
+  }, [displayTree, viewerId, searchQuery, sideFilter]);
 
   const handleSaveCustomLabel = async (targetPersonId: string, label: string) => {
     const res = await fetch("/api/labels", {
@@ -338,25 +364,66 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
       if (res.ok) {
         const { suggestion } = (await res.json()) as { suggestion: EditSuggestion };
         setSuggestions((prev) => [suggestion, ...prev]);
-        showToast("Suggestion sent to admin for approval!");
+        const provId = (suggestion.payload as AddPersonPayload).provisionalPersonId;
+        if (provId) setSelectedPersonId(provId);
+        showToast("Added as pending! Waiting for admin approval.");
       }
     }
   };
 
-  const handleReviewSuggestion = async (id: string, action: "approve" | "reject") => {
+  const handleReviewSuggestion = async (
+    id: string,
+    action: "approve" | "reject"
+  ): Promise<string | null> => {
     const res = await fetch(`/api/suggestions/${id}/review`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action }),
     });
+    const body = (await res.json()) as {
+      suggestion?: EditSuggestion;
+      tree?: FamilyTreeData;
+      error?: string;
+    };
+    if (!res.ok) {
+      return body.error ?? "Failed to review suggestion.";
+    }
+    if (body.tree) setData(body.tree);
+    if (body.suggestion) {
+      setSuggestions((prev) => prev.map((s) => (s.id === id ? body.suggestion! : s)));
+    }
+    showToast(action === "approve" ? "Suggestion approved and applied!" : "Suggestion rejected.");
+    return null;
+  };
+
+  const handleEditSuggestion = async (
+    id: string,
+    updates: { name: string; gender: Gender; birthDate?: string }
+  ): Promise<string | null> => {
+    const res = await fetch(`/api/suggestions/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    const body = (await res.json()) as { suggestion?: EditSuggestion; error?: string };
+    if (!res.ok || !body.suggestion) {
+      return body.error ?? "Failed to update suggestion.";
+    }
+    setSuggestions((prev) => prev.map((s) => (s.id === id ? body.suggestion! : s)));
+    showToast("Suggestion updated.");
+    return null;
+  };
+
+  const handleDeleteSuggestion = async (id: string) => {
+    const res = await fetch(`/api/suggestions/${id}`, { method: "DELETE" });
     if (res.ok) {
-      const { suggestion, tree } = (await res.json()) as {
-        suggestion: EditSuggestion;
-        tree: FamilyTreeData;
-      };
-      setData(tree);
-      setSuggestions((prev) => prev.map((s) => (s.id === id ? suggestion : s)));
-      showToast(action === "approve" ? "Suggestion approved and applied!" : "Suggestion rejected.");
+      const { deletedIds } = (await res.json()) as { deletedIds: string[] };
+      const delSet = new Set(deletedIds);
+      setSuggestions((prev) => prev.filter((s) => !delSet.has(s.id)));
+      if (selectedPendingSuggestion && delSet.has(selectedPendingSuggestion.id)) {
+        setSelectedPersonId(null);
+      }
+      showToast("Suggestion deleted.");
     }
   };
 
@@ -798,9 +865,10 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
         {selectedPerson && (
           <InspectorDrawer
             userRole={currentUser.role}
-            data={data}
+            data={displayTree}
             viewerId={viewerId}
             person={selectedPerson}
+            pendingSuggestion={selectedPendingSuggestion}
             onClose={() => setSelectedPersonId(null)}
             onSelectPerson={(id) => {
               setSelectedPersonId(id);
@@ -816,6 +884,8 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
             onClearCustomLabel={handleClearCustomLabel}
             onUpdatePerson={handleUpdatePerson}
             onDeletePerson={handleDeletePerson}
+            onEditPendingSuggestion={handleEditSuggestion}
+            onDeletePendingSuggestion={handleDeleteSuggestion}
             onOpenAddRelative={(anchorId, role) =>
               setAddModal({ open: true, anchorPersonId: anchorId, role })
             }
@@ -827,7 +897,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
       {addModal.open && (
         <AddPersonModal
           userRole={currentUser.role}
-          anchorPerson={data.people.find((p) => p.id === addModal.anchorPersonId)}
+          anchorPerson={displayTree.people.find((p) => p.id === addModal.anchorPersonId)}
           role={addModal.role}
           onClose={() => setAddModal({ open: false })}
           onSubmit={handleAddPersonSubmit}
@@ -838,9 +908,12 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
       {suggestionsOpen && (
         <SuggestionsModal
           role={currentUser.role}
+          currentUserId={currentUser.id}
           suggestions={suggestions}
           onClose={() => setSuggestionsOpen(false)}
           onReview={handleReviewSuggestion}
+          onEditSuggestion={handleEditSuggestion}
+          onDeleteSuggestion={handleDeleteSuggestion}
         />
       )}
 

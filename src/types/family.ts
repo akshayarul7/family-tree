@@ -89,6 +89,7 @@ export interface AddPersonPayload {
   birthYear?: number;
   anchorPersonId?: string;
   role?: RelativeRole;
+  provisionalPersonId?: string;
 }
 
 export interface EditSuggestion {

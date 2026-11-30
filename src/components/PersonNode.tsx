@@ -35,6 +35,7 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
     isSelected,
     isOnActivePath,
     isDimmed,
+    isPendingSuggestion,
     hiddenInLawCount,
     isInLawExpanded,
     onToggleInLaw,
@@ -47,19 +48,27 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
         ? "bg-sky-100 text-sky-700"
         : "bg-slate-100 text-slate-700";
 
-  const borderStyle = isSelected
-    ? "border-teal-600 ring-2 ring-teal-500/30 shadow-lg"
-    : isViewer
-      ? "border-teal-500 ring-2 ring-teal-500/20 shadow-md"
-      : isOnActivePath
-        ? "border-teal-500 shadow-md"
-        : "border-slate-200 hover:border-slate-300 shadow-sm";
+  const borderStyle = isPendingSuggestion
+    ? isSelected
+      ? "border-dashed border-amber-500 ring-2 ring-amber-400/30 shadow-md"
+      : "border-dashed border-amber-400 shadow-sm"
+    : isSelected
+      ? "border-teal-600 ring-2 ring-teal-500/30 shadow-lg"
+      : isViewer
+        ? "border-teal-500 ring-2 ring-teal-500/20 shadow-md"
+        : isOnActivePath
+          ? "border-teal-500 shadow-md"
+          : "border-slate-200 hover:border-slate-300 shadow-sm";
+
+  const opacityClass = isDimmed
+    ? "opacity-30"
+    : isPendingSuggestion
+      ? "opacity-65 hover:opacity-90"
+      : "opacity-100";
 
   return (
     <div
-      className={`relative w-[220px] rounded-xl border bg-white px-3 py-2.5 transition-all duration-200 ${borderStyle} ${
-        isDimmed ? "opacity-30" : "opacity-100"
-      }`}
+      className={`relative w-[220px] rounded-xl border bg-white px-3 py-2.5 transition-all duration-200 ${borderStyle} ${opacityClass}`}
     >
       <Handle
         id="top"
@@ -111,6 +120,11 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
                 <Pencil className="h-2.5 w-2.5 opacity-75" />
               )}
             </span>
+            {isPendingSuggestion && (
+              <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                Pending
+              </span>
+            )}
           </div>
         </div>
       </div>
