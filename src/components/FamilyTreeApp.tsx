@@ -37,6 +37,7 @@ import {
   applyUpdatePerson,
 } from "@/lib/treeMutations";
 import {
+  applyPathHighlight,
   buildLayoutedGraph,
   PERSON_NODE_HEIGHT,
   PERSON_NODE_WIDTH,
@@ -81,13 +82,17 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   const [users, setUsers] = useState<PublicUser[]>([]);
   const [accountRequests, setAccountRequests] = useState<PublicAccountRequest[]>([]);
   const [simulateMemberMode, setSimulateMemberMode] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    onUndo?: () => Promise<void> | void;
+  } | null>(null);
 
   const effectiveRole: "admin" | "member" =
     isAdmin && !simulateMemberMode ? "admin" : "member";
 
   const [viewerId, setViewerId] = useState<string>(currentUser.personId);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [hoveredPersonId, setHoveredPersonId] = useState<string | null>(null);
   const [expandedInLawIds, setExpandedInLawIds] = useState<Set<string>>(() => new Set());
   const [expandAllInLaws, setExpandAllInLaws] = useState(false);
 
@@ -103,15 +108,21 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [accountsOpen, setAccountsOpen] = useState(false);
 
+  const [layoutNodes, setLayoutNodes] = useState<Node[]>([]);
+  const [layoutEdges, setLayoutEdges] = useState<Edge[]>([]);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    setTimeout(() => {
-      setToast((curr) => (curr === msg ? null : curr));
-    }, 3500);
-  }, []);
+  const showToast = useCallback(
+    (message: string, onUndo?: () => Promise<void> | void) => {
+      const next = { message, onUndo };
+      setToast(next);
+      setTimeout(() => {
+        setToast((curr) => (curr === next ? null : curr));
+      }, onUndo ? 6000 : 3500);
+    },
+    []
+  );
 
   const fetchAll = useCallback(async () => {
     const [treeRes, sugRes] = await Promise.all([
@@ -171,20 +182,25 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     [pendingPersonToSuggestionId]
   );
 
+  const handleQuickAdd = useCallback((personId: string, role: RelativeRole) => {
+    setAddModal({ open: true, anchorPersonId: personId, role });
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     buildLayoutedGraph({
       data: displayTree,
       viewerId,
-      selectedPersonId,
+      selectedPersonId: null,
       expandedInLawIds,
       expandAllInLaws,
       pendingPersonIds,
       onToggleInLaw: handleToggleInLaw,
+      onQuickAdd: handleQuickAdd,
     }).then((result) => {
       if (cancelled) return;
-      setNodes(result.nodes);
-      setEdges(result.edges);
+      setLayoutNodes(result.nodes);
+      setLayoutEdges(result.edges);
     });
     return () => {
       cancelled = true;
@@ -192,11 +208,34 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   }, [
     displayTree,
     viewerId,
-    selectedPersonId,
     expandedInLawIds,
     expandAllInLaws,
     pendingPersonIds,
     handleToggleInLaw,
+    handleQuickAdd,
+  ]);
+
+  // Synchronously apply selection or hover path preview without re-running ELK
+  useEffect(() => {
+    const highlighted = applyPathHighlight({
+      nodes: layoutNodes,
+      edges: layoutEdges,
+      data: displayTree,
+      viewerId,
+      selectedPersonId,
+      hoveredPersonId,
+    });
+    setNodes(highlighted.nodes);
+    setEdges(highlighted.edges);
+  }, [
+    layoutNodes,
+    layoutEdges,
+    displayTree,
+    viewerId,
+    selectedPersonId,
+    hoveredPersonId,
+    setNodes,
+    setEdges,
   ]);
 
   const focusNodeOnCanvas = useCallback(
@@ -270,6 +309,9 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   };
 
   const handleClearCustomLabel = async (targetPersonId: string) => {
+    const prevLabel = data.customLabels.find(
+      (c) => c.viewerId === viewerId && c.targetPersonId === targetPersonId
+    )?.label;
     const res = await fetch("/api/labels", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -280,6 +322,11 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
         customLabels: FamilyTreeData["customLabels"];
       };
       setData((prev) => ({ ...prev, customLabels }));
+      if (prevLabel !== undefined) {
+        showToast("Label reset to default.", () =>
+          handleSaveCustomLabel(targetPersonId, prevLabel)
+        );
+      }
     }
   };
 
@@ -332,6 +379,16 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
       if (res.ok) {
         const { tree } = (await res.json()) as { tree: FamilyTreeData };
         setData(tree);
+        const removedName =
+          prevData.people.find((p) => p.id === personId)?.name ?? "Person";
+        showToast(`Removed ${removedName}.`, async () => {
+          setData(prevData);
+          await fetch("/api/tree/mutate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "import_tree", tree: prevData }),
+          });
+        });
       } else {
         setData(prevData);
         setSelectedPersonId(prevSelected);
@@ -466,6 +523,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
 
   const handleDeleteSuggestion = async (id: string) => {
     const prevSuggestions = suggestions;
+    const deletedSug = prevSuggestions.find((s) => s.id === id);
     setSuggestions((prev) => prev.filter((s) => s.id !== id));
     if (selectedPendingSuggestion?.id === id) {
       setSelectedPersonId(null);
@@ -479,7 +537,26 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
       if (selectedPendingSuggestion && delSet.has(selectedPendingSuggestion.id)) {
         setSelectedPersonId(null);
       }
-      showToast("Suggestion deleted.");
+      if (deletedSug && deletedSug.type === "add_person") {
+        showToast("Suggestion deleted.", async () => {
+          const reRes = await fetch("/api/suggestions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "add_person",
+              payload: deletedSug.payload as AddPersonPayload,
+            }),
+          });
+          if (reRes.ok) {
+            const { suggestion } = (await reRes.json()) as {
+              suggestion: EditSuggestion;
+            };
+            setSuggestions((prev) => [suggestion, ...prev]);
+          }
+        });
+      } else {
+        showToast("Suggestion deleted.");
+      }
     } else {
       setSuggestions(prevSuggestions);
       showToast("Failed to delete suggestion.");
@@ -611,7 +688,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-50">
       {/* Top Navigation Bar */}
-      <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4">
+      <header className="z-20 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-0">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">
             <GitBranch className="h-4 w-4" />
@@ -737,7 +814,9 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
             className="relative inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             <Bell className="h-3.5 w-3.5 text-amber-600" />
-            <span>{isAdmin ? "Suggestions" : "My Suggestions"}</span>
+            <span className="hidden sm:inline">
+              {isAdmin ? "Suggestions" : "My Suggestions"}
+            </span>
             {pendingCount > 0 && (
               <span className="rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
                 {pendingCount}
@@ -818,10 +897,23 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
         </div>
       </header>
 
-      {/* Toast Notification */}
+      {/* Toast Notification with Optional Undo */}
       {toast && (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-medium text-white shadow-lg">
-          {toast}
+        <div className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-slate-900 px-4 py-2 text-xs font-medium text-white shadow-lg">
+          <span>{toast.message}</span>
+          {toast.onUndo && (
+            <button
+              type="button"
+              onClick={() => {
+                const fn = toast.onUndo;
+                setToast(null);
+                fn?.();
+              }}
+              className="rounded-full bg-teal-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-teal-300 hover:bg-teal-500/30"
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
 
@@ -829,7 +921,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
       <div className="relative flex flex-1 overflow-hidden">
         <div className="relative flex-1">
           {/* Floating Canvas Toolbar */}
-          <div className="absolute left-4 top-4 z-10 flex items-center gap-2">
+          <div className="absolute left-3 top-3 z-10 flex flex-wrap items-center gap-1.5 sm:left-4 sm:top-4 sm:gap-2">
             <button
               type="button"
               onClick={() => focusNodeOnCanvas(viewerId)}
@@ -894,6 +986,12 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
                 setSelectedPersonId(node.id);
               }
             }}
+            onNodeMouseEnter={(_, node) => {
+              if (node.type === "person") {
+                setHoveredPersonId(node.id);
+              }
+            }}
+            onNodeMouseLeave={() => setHoveredPersonId(null)}
             onPaneClick={() => {
               setSelectedPersonId(null);
               setSearchOpen(false);

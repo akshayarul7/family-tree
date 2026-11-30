@@ -1,6 +1,6 @@
 import ELK from "elkjs/lib/elk.bundled.js";
 import type { Edge, Node } from "@xyflow/react";
-import type { FamilyTreeData, Person, Union } from "@/types/family";
+import type { FamilyTreeData, Person, RelativeRole, Union } from "@/types/family";
 import { resolveRelationshipLabel, type ResolvedRelationship } from "@/lib/kinship";
 
 export interface PersonNodeData extends Record<string, unknown> {
@@ -14,6 +14,7 @@ export interface PersonNodeData extends Record<string, unknown> {
   hiddenInLawCount: number;
   isInLawExpanded: boolean;
   onToggleInLaw: (personId: string) => void;
+  onQuickAdd: (personId: string, role: RelativeRole) => void;
 }
 
 export interface UnionNodeData extends Record<string, unknown> {
@@ -155,6 +156,7 @@ export async function buildLayoutedGraph(params: {
   expandAllInLaws: boolean;
   pendingPersonIds?: Set<string>;
   onToggleInLaw: (personId: string) => void;
+  onQuickAdd: (personId: string, role: RelativeRole) => void;
 }): Promise<{
   nodes: Node[];
   edges: Edge[];
@@ -168,6 +170,7 @@ export async function buildLayoutedGraph(params: {
     expandAllInLaws,
     pendingPersonIds,
     onToggleInLaw,
+    onQuickAdd,
   } = params;
 
   if (data.people.length === 0 || !viewerId) {
@@ -404,6 +407,7 @@ export async function buildLayoutedGraph(params: {
       hiddenInLawCount,
       isInLawExpanded,
       onToggleInLaw,
+      onQuickAdd,
     };
 
     flowNodes.push({
@@ -457,6 +461,7 @@ export async function buildLayoutedGraph(params: {
       targetHandle: "left",
       type: "straight",
       animated: isUnionOnPath,
+      data: { kind: "spouse", unionId: u.id, partner1Id: u.partner1Id, partner2Id: u.partner2Id },
       style: spouseEdgeStyle(isUnionOnPath),
     });
 
@@ -468,6 +473,7 @@ export async function buildLayoutedGraph(params: {
       targetHandle: "right",
       type: "straight",
       animated: isUnionOnPath,
+      data: { kind: "spouse", unionId: u.id, partner1Id: u.partner1Id, partner2Id: u.partner2Id },
       style: spouseEdgeStyle(isUnionOnPath),
     });
   }
@@ -484,6 +490,7 @@ export async function buildLayoutedGraph(params: {
       targetHandle: "top",
       type: "smoothstep",
       animated: isUnionOnPath,
+      data: { kind: "spouse", unionId: u.id, partner1Id: u.partner1Id, partner2Id: u.partner2Id },
       style: {
         stroke: isUnionOnPath ? "#e11d48" : "#cbd5e1",
         strokeWidth: isUnionOnPath ? 2.5 : 1.5,
@@ -510,6 +517,10 @@ export async function buildLayoutedGraph(params: {
           (activePathNodeIds.has(union.partner1Id) || activePathNodeIds.has(union.partner2Id))) ||
         activePathEdgeIds.has(pc.id);
 
+      const childPcIds = sortedPc
+        .filter((x) => x.unionId === pc.unionId && x.childId === pc.childId)
+        .map((x) => x.id);
+
       flowEdges.push({
         id: `e-${unionNodeId}-${pc.childId}`,
         source: unionNodeId,
@@ -518,6 +529,13 @@ export async function buildLayoutedGraph(params: {
         targetHandle: "top",
         type: "smoothstep",
         animated: isHighlighted,
+        data: {
+          kind: "unionChild",
+          childId: pc.childId,
+          partner1Id: union.partner1Id,
+          partner2Id: union.partner2Id,
+          pcIds: childPcIds,
+        },
         style: {
           stroke: isHighlighted ? "#0f766e" : "#94a3b8",
           strokeWidth: isHighlighted ? 3 : 1.5,
@@ -534,6 +552,7 @@ export async function buildLayoutedGraph(params: {
         targetHandle: "top",
         type: "smoothstep",
         animated: isHighlighted,
+        data: { kind: "parentChild", pcId: pc.id },
         style: {
           stroke: isHighlighted ? "#0f766e" : "#94a3b8",
           strokeWidth: isHighlighted ? 3 : 1.5,
@@ -548,4 +567,150 @@ export async function buildLayoutedGraph(params: {
     edges: flowEdges,
     activePathIds: activePathNodeIds,
   };
+}
+
+/**
+ * Synchronously updates node/edge highlight & hover preview styling without re-running ELK layout.
+ */
+export function applyPathHighlight(params: {
+  nodes: Node[];
+  edges: Edge[];
+  data: FamilyTreeData;
+  viewerId: string;
+  selectedPersonId: string | null;
+  hoveredPersonId: string | null;
+}): { nodes: Node[]; edges: Edge[] } {
+  const { nodes, edges, data, viewerId, selectedPersonId, hoveredPersonId } = params;
+  const targetId = selectedPersonId ?? hoveredPersonId;
+
+  if (!targetId || !viewerId) {
+    return {
+      nodes: nodes.map((n) => {
+        if (n.type === "person") {
+          return {
+            ...n,
+            data: { ...n.data, isSelected: false, isOnActivePath: false, isDimmed: false },
+          };
+        }
+        return {
+          ...n,
+          data: { ...n.data, isOnActivePath: false, isDimmed: false },
+        };
+      }),
+      edges: edges.map((e) => {
+        const isSpouse = e.data?.kind === "spouse";
+        return {
+          ...e,
+          animated: false,
+          style: {
+            ...e.style,
+            stroke: isSpouse ? "#cbd5e1" : "#94a3b8",
+            strokeWidth: 1.5,
+            opacity: 1,
+          },
+        };
+      }),
+    };
+  }
+
+  const rel = resolveRelationshipLabel(data, viewerId, targetId);
+  const activeNodeIds = new Set<string>();
+  const activeEdgeIds = new Set<string>();
+
+  if (rel.path) {
+    activeNodeIds.add(viewerId);
+    for (const step of rel.path) {
+      activeNodeIds.add(step.fromId);
+      activeNodeIds.add(step.toId);
+      activeEdgeIds.add(step.edgeId);
+      if (step.relation === "sibling") {
+        const fromPc = data.parentChild.filter((pc) => pc.childId === step.fromId);
+        const toPc = data.parentChild.filter((pc) => pc.childId === step.toId);
+        for (const a of fromPc) {
+          for (const b of toPc) {
+            if (a.parentId === b.parentId || (a.unionId && a.unionId === b.unionId)) {
+              activeEdgeIds.add(a.id);
+              activeEdgeIds.add(b.id);
+            }
+          }
+        }
+      }
+    }
+  } else if (targetId === viewerId) {
+    activeNodeIds.add(viewerId);
+  }
+
+  const hasHighlight = activeNodeIds.size > 0;
+  const isHoverPreview = !selectedPersonId && Boolean(hoveredPersonId);
+
+  const nextNodes = nodes.map((n) => {
+    if (n.type === "person") {
+      const onPath = activeNodeIds.has(n.id);
+      return {
+        ...n,
+        data: {
+          ...n.data,
+          isSelected: n.id === selectedPersonId,
+          isOnActivePath: onPath,
+          isDimmed: hasHighlight && !onPath,
+        },
+      };
+    }
+    const unionId = n.id.replace("union:", "");
+    const u = data.unions.find((x) => x.id === unionId);
+    const onPath = Boolean(
+      u &&
+        (activeEdgeIds.has(u.id) ||
+          (activeNodeIds.has(u.partner1Id) && activeNodeIds.has(u.partner2Id)))
+    );
+    return {
+      ...n,
+      data: {
+        ...n.data,
+        isOnActivePath: onPath,
+        isDimmed: hasHighlight && !onPath,
+      },
+    };
+  });
+
+  const nextEdges = edges.map((e) => {
+    const meta = (e.data ?? {}) as {
+      kind?: string;
+      unionId?: string;
+      partner1Id?: string;
+      partner2Id?: string;
+      childId?: string;
+      pcIds?: string[];
+      pcId?: string;
+    };
+
+    let highlighted = false;
+    if (meta.kind === "spouse" && meta.partner1Id && meta.partner2Id) {
+      highlighted =
+        (meta.unionId ? activeEdgeIds.has(meta.unionId) : false) ||
+        (activeNodeIds.has(meta.partner1Id) && activeNodeIds.has(meta.partner2Id));
+    } else if (meta.kind === "unionChild" && meta.childId) {
+      highlighted =
+        (activeNodeIds.has(meta.childId) &&
+          ((meta.partner1Id ? activeNodeIds.has(meta.partner1Id) : false) ||
+            (meta.partner2Id ? activeNodeIds.has(meta.partner2Id) : false))) ||
+        Boolean(meta.pcIds?.some((id) => activeEdgeIds.has(id)));
+    } else if (meta.kind === "parentChild" && meta.pcId) {
+      highlighted = activeEdgeIds.has(meta.pcId);
+    }
+
+    const isSpouse = meta.kind === "spouse";
+    return {
+      ...e,
+      animated: highlighted && !isHoverPreview,
+      style: {
+        ...e.style,
+        stroke: highlighted ? (isSpouse ? "#e11d48" : "#0f766e") : isSpouse ? "#cbd5e1" : "#94a3b8",
+        strokeWidth: highlighted ? (isSpouse ? 2.5 : 3) : 1.5,
+        opacity: hasHighlight && !highlighted ? (isHoverPreview ? 0.38 : 0.22) : 1,
+      },
+    };
+  });
+
+  return { nodes: nextNodes, edges: nextEdges };
 }

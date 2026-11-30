@@ -127,7 +127,9 @@ export function InspectorDrawer({
       : null;
 
   return (
-    <aside className="flex h-full w-[360px] shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl">
+    <aside className="fixed inset-x-0 bottom-0 z-30 flex max-h-[75vh] w-full flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl md:static md:h-full md:max-h-none md:w-[360px] md:shrink-0 md:rounded-none md:border-l md:border-t-0 md:shadow-xl">
+      {/* Mobile drag handle */}
+      <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-200 md:hidden" />
       {/* Header */}
       <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
         <div className="min-w-0 flex-1">

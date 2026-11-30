@@ -2,7 +2,7 @@
 
 import React, { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { ChevronDown, ChevronRight, Pencil, User } from "lucide-react";
+import { ChevronDown, ChevronRight, Pencil, Plus, User } from "lucide-react";
 import type { PersonNodeData } from "@/lib/graphLayout";
 
 function getInitials(name: string): string {
@@ -39,6 +39,7 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
     hiddenInLawCount,
     isInLawExpanded,
     onToggleInLaw,
+    onQuickAdd,
   } = data as PersonNodeData;
 
   const avatarBg =
@@ -68,8 +69,42 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
 
   return (
     <div
-      className={`relative w-[220px] cursor-pointer rounded-xl border bg-white px-3 py-2.5 transition-all duration-200 ${borderStyle} ${opacityClass}`}
+      className={`group relative w-[220px] cursor-pointer rounded-xl border bg-white px-3 py-2.5 transition-all duration-200 ${borderStyle} ${opacityClass}`}
     >
+      {/* Quick-add hover buttons */}
+      <button
+        type="button"
+        title="Add / Suggest Parent"
+        onClick={(e) => {
+          e.stopPropagation();
+          onQuickAdd(person.id, "parent");
+        }}
+        className="absolute -top-2.5 left-1/2 z-10 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 opacity-0 shadow-sm transition-all hover:border-teal-500 hover:bg-teal-600 hover:text-white group-hover:opacity-100"
+      >
+        <Plus className="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        title="Add / Suggest Spouse"
+        onClick={(e) => {
+          e.stopPropagation();
+          onQuickAdd(person.id, "spouse");
+        }}
+        className="absolute -right-2.5 top-1/2 z-10 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 opacity-0 shadow-sm transition-all hover:border-rose-500 hover:bg-rose-500 hover:text-white group-hover:opacity-100"
+      >
+        <Plus className="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        title="Add / Suggest Child"
+        onClick={(e) => {
+          e.stopPropagation();
+          onQuickAdd(person.id, "child");
+        }}
+        className="absolute -bottom-2.5 left-1/2 z-10 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 opacity-0 shadow-sm transition-all hover:border-teal-500 hover:bg-teal-600 hover:text-white group-hover:opacity-100"
+      >
+        <Plus className="h-3 w-3" />
+      </button>
       <Handle
         id="top"
         type="target"
