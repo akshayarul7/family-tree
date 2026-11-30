@@ -1,0 +1,912 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Background,
+  Controls,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type Edge,
+  type Node,
+} from "@xyflow/react";
+import {
+  Bell,
+  Crosshair,
+  Download,
+  Eye,
+  GitBranch,
+  LogOut,
+  RotateCcw,
+  Search,
+  Shield,
+  Upload,
+  UserCog,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
+import { BLANK_FAMILY_DATA } from "@/data/seedFamily";
+import {
+  buildLayoutedGraph,
+  PERSON_NODE_HEIGHT,
+  PERSON_NODE_WIDTH,
+} from "@/lib/graphLayout";
+import { resolveRelationshipLabel } from "@/lib/kinship";
+import type {
+  AddPersonPayload,
+  EditSuggestion,
+  FamilyTreeData,
+  Gender,
+  Person,
+  PublicAccountRequest,
+  PublicUser,
+  RelativeRole,
+} from "@/types/family";
+import { PersonNode } from "@/components/PersonNode";
+import { UnionNode } from "@/components/UnionNode";
+import { InspectorDrawer } from "@/components/InspectorDrawer";
+import { AddPersonModal } from "@/components/AddPersonModal";
+import { AuthGate } from "@/components/AuthGate";
+import { SuggestionsModal } from "@/components/SuggestionsModal";
+import { AccountsModal } from "@/components/AccountsModal";
+
+const nodeTypes = {
+  person: PersonNode,
+  union: UnionNode,
+};
+
+interface FamilyTreeCanvasProps {
+  currentUser: PublicUser;
+  onLogout: () => void;
+}
+
+function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
+  const { setCenter, fitView } = useReactFlow();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const isAdmin = currentUser.role === "admin";
+
+  const [data, setData] = useState<FamilyTreeData>(BLANK_FAMILY_DATA);
+  const [suggestions, setSuggestions] = useState<EditSuggestion[]>([]);
+  const [users, setUsers] = useState<PublicUser[]>([]);
+  const [accountRequests, setAccountRequests] = useState<PublicAccountRequest[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [viewerId, setViewerId] = useState<string>(currentUser.personId);
+  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [expandedInLawIds, setExpandedInLawIds] = useState<Set<string>>(() => new Set());
+  const [expandAllInLaws, setExpandAllInLaws] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sideFilter, setSideFilter] = useState<"all" | "blood" | "in-law">("all");
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  const [addModal, setAddModal] = useState<{
+    open: boolean;
+    anchorPersonId?: string;
+    role?: RelativeRole;
+  }>({ open: false });
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [accountsOpen, setAccountsOpen] = useState(false);
+
+  const [nodes, setNodes] = useState<Node[]>([]);
+  const [edges, setEdges] = useState<Edge[]>([]);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((curr) => (curr === msg ? null : curr));
+    }, 3500);
+  }, []);
+
+  const fetchAll = useCallback(async () => {
+    const [treeRes, sugRes] = await Promise.all([
+      fetch("/api/tree"),
+      fetch("/api/suggestions"),
+    ]);
+    if (treeRes.ok) {
+      const { tree } = (await treeRes.json()) as { tree: FamilyTreeData };
+      setData(tree);
+    }
+    if (sugRes.ok) {
+      const { suggestions: list } = (await sugRes.json()) as {
+        suggestions: EditSuggestion[];
+      };
+      setSuggestions(list);
+    }
+    if (isAdmin) {
+      const [usersRes, reqRes] = await Promise.all([
+        fetch("/api/auth/users"),
+        fetch("/api/auth/requests"),
+      ]);
+      if (usersRes.ok) {
+        const { users: userList } = (await usersRes.json()) as { users: PublicUser[] };
+        setUsers(userList);
+      }
+      if (reqRes.ok) {
+        const { requests: reqList } = (await reqRes.json()) as {
+          requests: PublicAccountRequest[];
+        };
+        setAccountRequests(reqList);
+      }
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    setViewerId(currentUser.personId);
+    setSelectedPersonId(null);
+    fetchAll();
+  }, [currentUser, fetchAll]);
+
+  const handleToggleInLaw = useCallback((personId: string) => {
+    setExpandedInLawIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(personId)) next.delete(personId);
+      else next.add(personId);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    buildLayoutedGraph({
+      data,
+      viewerId,
+      selectedPersonId,
+      expandedInLawIds,
+      expandAllInLaws,
+      onToggleInLaw: handleToggleInLaw,
+    }).then((result) => {
+      if (cancelled) return;
+      setNodes(result.nodes);
+      setEdges(result.edges);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [data, viewerId, selectedPersonId, expandedInLawIds, expandAllInLaws, handleToggleInLaw]);
+
+  const focusNodeOnCanvas = useCallback(
+    (personId: string) => {
+      const target = nodes.find((n) => n.id === personId);
+      if (!target) return;
+      setCenter(
+        target.position.x + PERSON_NODE_WIDTH / 2,
+        target.position.y + PERSON_NODE_HEIGHT / 2,
+        { zoom: 1.05, duration: 450 }
+      );
+    },
+    [nodes, setCenter]
+  );
+
+  const initialCenteredRef = useRef(false);
+  useEffect(() => {
+    if (!initialCenteredRef.current && nodes.length > 0) {
+      initialCenteredRef.current = true;
+      setTimeout(() => {
+        fitView({ padding: 0.18, duration: 400 });
+      }, 60);
+    }
+  }, [nodes, fitView]);
+
+  const selectedPerson = useMemo(
+    () => data.people.find((p) => p.id === selectedPersonId) ?? null,
+    [data.people, selectedPersonId]
+  );
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q && sideFilter === "all") return [];
+
+    return data.people
+      .map((p) => ({
+        person: p,
+        rel: resolveRelationshipLabel(data, viewerId, p.id),
+      }))
+      .filter(({ person, rel }) => {
+        if (sideFilter === "in-law" && rel.side !== "in-law") return false;
+        if (sideFilter === "blood" && rel.side === "in-law") return false;
+        if (!q) return true;
+        return (
+          person.name.toLowerCase().includes(q) ||
+          (person.location?.toLowerCase().includes(q) ?? false) ||
+          rel.label.toLowerCase().includes(q) ||
+          rel.englishLabel.toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 10);
+  }, [data, viewerId, searchQuery, sideFilter]);
+
+  const handleSaveCustomLabel = async (targetPersonId: string, label: string) => {
+    const res = await fetch("/api/labels", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetPersonId, label, viewerId }),
+    });
+    if (res.ok) {
+      const { customLabels } = (await res.json()) as {
+        customLabels: FamilyTreeData["customLabels"];
+      };
+      setData((prev) => ({ ...prev, customLabels }));
+    }
+  };
+
+  const handleClearCustomLabel = async (targetPersonId: string) => {
+    const res = await fetch("/api/labels", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetPersonId, label: "", viewerId }),
+    });
+    if (res.ok) {
+      const { customLabels } = (await res.json()) as {
+        customLabels: FamilyTreeData["customLabels"];
+      };
+      setData((prev) => ({ ...prev, customLabels }));
+    }
+  };
+
+  const handleUpdatePerson = async (updated: Person) => {
+    if (isAdmin) {
+      const res = await fetch("/api/tree/mutate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "update_person", payload: updated }),
+      });
+      if (res.ok) {
+        const { tree } = (await res.json()) as { tree: FamilyTreeData };
+        setData(tree);
+      }
+    } else {
+      const res = await fetch("/api/suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "update_person",
+          targetPersonId: updated.id,
+          payload: updated,
+        }),
+      });
+      if (res.ok) {
+        const { suggestion } = (await res.json()) as { suggestion: EditSuggestion };
+        setSuggestions((prev) => [suggestion, ...prev]);
+        showToast("Edit suggestion sent to admin for approval.");
+      }
+    }
+  };
+
+  const handleDeletePerson = async (personId: string) => {
+    if (isAdmin) {
+      const res = await fetch("/api/tree/mutate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete_person", personId }),
+      });
+      if (res.ok) {
+        const { tree } = (await res.json()) as { tree: FamilyTreeData };
+        setData(tree);
+        if (selectedPersonId === personId) setSelectedPersonId(null);
+      }
+    } else {
+      const res = await fetch("/api/suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "delete_person", targetPersonId: personId }),
+      });
+      if (res.ok) {
+        const { suggestion } = (await res.json()) as { suggestion: EditSuggestion };
+        setSuggestions((prev) => [suggestion, ...prev]);
+        showToast("Removal suggestion sent to admin for approval.");
+      }
+    }
+  };
+
+  const handleAddPersonSubmit = async (payload: {
+    name: string;
+    gender: Gender;
+    birthYear?: number;
+    location?: string;
+    bio?: string;
+    anchorPersonId?: string;
+    role?: RelativeRole;
+  }) => {
+    if (isAdmin) {
+      const res = await fetch("/api/tree/mutate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_person",
+          payload: payload as AddPersonPayload,
+        }),
+      });
+      if (res.ok) {
+        const { tree, newPersonId } = (await res.json()) as {
+          tree: FamilyTreeData;
+          newPersonId?: string;
+        };
+        setData(tree);
+        if (newPersonId) setSelectedPersonId(newPersonId);
+      }
+    } else {
+      const res = await fetch("/api/suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "add_person",
+          payload: payload as AddPersonPayload,
+        }),
+      });
+      if (res.ok) {
+        const { suggestion } = (await res.json()) as { suggestion: EditSuggestion };
+        setSuggestions((prev) => [suggestion, ...prev]);
+        showToast("Suggestion sent to admin for approval!");
+      }
+    }
+  };
+
+  const handleReviewSuggestion = async (id: string, action: "approve" | "reject") => {
+    const res = await fetch(`/api/suggestions/${id}/review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    if (res.ok) {
+      const { suggestion, tree } = (await res.json()) as {
+        suggestion: EditSuggestion;
+        tree: FamilyTreeData;
+      };
+      setData(tree);
+      setSuggestions((prev) => prev.map((s) => (s.id === id ? suggestion : s)));
+      showToast(action === "approve" ? "Suggestion approved and applied!" : "Suggestion rejected.");
+    }
+  };
+
+  const handleCreateUser = async (payload: {
+    personId: string;
+    email: string;
+    password: string;
+  }): Promise<string | null> => {
+    const res = await fetch("/api/auth/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = (await res.json()) as { user?: PublicUser; error?: string };
+    if (!res.ok || !body.user) {
+      return body.error ?? "Failed to create account.";
+    }
+    setUsers((prev) => [...prev, body.user!]);
+    showToast(`Login created for ${body.user.name}!`);
+    return null;
+  };
+
+  const handleDeleteUser = async (userId: string) => {
+    const res = await fetch(`/api/auth/users?userId=${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setUsers((prev) => prev.filter((u) => u.id !== userId));
+    }
+  };
+
+  const handleReviewRequest = async (
+    requestId: string,
+    action: "approve" | "reject",
+    personId?: string
+  ): Promise<string | null> => {
+    const res = await fetch(`/api/auth/requests/${requestId}/review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, personId }),
+    });
+    const body = (await res.json()) as {
+      request?: PublicAccountRequest;
+      user?: PublicUser;
+      error?: string;
+    };
+    if (!res.ok) {
+      return body.error ?? "Failed to review request.";
+    }
+    if (body.request) {
+      setAccountRequests((prev) =>
+        prev.map((r) => (r.id === requestId ? body.request! : r))
+      );
+    }
+    if (body.user) {
+      setUsers((prev) => [...prev, body.user!]);
+      showToast(`Approved access for ${body.user.name}!`);
+    } else {
+      showToast("Access request rejected.");
+    }
+    return null;
+  };
+
+  const handleExportJson = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "family-tree.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as FamilyTreeData;
+        if (parsed && Array.isArray(parsed.people)) {
+          const res = await fetch("/api/tree/mutate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "import_tree", tree: parsed }),
+          });
+          if (res.ok) {
+            const { tree } = (await res.json()) as { tree: FamilyTreeData };
+            setData(tree);
+            setSelectedPersonId(null);
+          }
+        }
+      } catch {
+        alert("Invalid family tree JSON file.");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  const handleClearTree = async () => {
+    const res = await fetch("/api/tree/mutate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "clear_tree" }),
+    });
+    if (res.ok) {
+      const { tree } = (await res.json()) as { tree: FamilyTreeData };
+      setData(tree);
+      setSelectedPersonId(null);
+      setExpandedInLawIds(new Set());
+      setExpandAllInLaws(false);
+    }
+  };
+
+  const pendingCount = useMemo(
+    () => suggestions.filter((s) => s.status === "pending").length,
+    [suggestions]
+  );
+
+  const pendingRequestCount = useMemo(
+    () => accountRequests.filter((r) => r.status === "pending").length,
+    [accountRequests]
+  );
+
+  return (
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-50">
+      {/* Top Navigation Bar */}
+      <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">
+            <GitBranch className="h-4 w-4" />
+          </div>
+          <div>
+            <h1 className="text-sm font-bold tracking-tight text-slate-900">Kudumbam</h1>
+            <p className="text-[11px] text-slate-500">
+              {currentUser.name}{" "}
+              <span className="text-teal-700 font-medium">
+                · {isAdmin ? "Admin" : "Family Member"}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        {/* Search & Filter */}
+        <div className="relative flex max-w-md flex-1 items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onFocus={() => setSearchOpen(true)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchOpen(true);
+              }}
+              placeholder="Search name, city, or relation (e.g. Mama, Periyappa)..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-7 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <select
+            value={sideFilter}
+            onChange={(e) => {
+              setSideFilter(e.target.value as "all" | "blood" | "in-law");
+              setSearchOpen(true);
+            }}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-700 focus:border-teal-500 focus:outline-none"
+            title="Filter people"
+          >
+            <option value="all">All</option>
+            <option value="blood">Blood</option>
+            <option value="in-law">In-Laws</option>
+          </select>
+
+          {searchOpen && (searchQuery.trim() !== "" || sideFilter !== "all") && (
+            <div className="absolute left-0 top-full z-30 mt-1.5 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+              <div className="flex items-center justify-between px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <span>Matches ({searchResults.length})</span>
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(false)}
+                  className="text-slate-400 hover:text-slate-600"
+                >
+                  Close
+                </button>
+              </div>
+              {searchResults.length === 0 ? (
+                <p className="px-3 py-3 text-xs text-slate-500">No matching family members.</p>
+              ) : (
+                searchResults.map(({ person, rel }) => (
+                  <button
+                    key={person.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedPersonId(person.id);
+                      setSearchOpen(false);
+                      setTimeout(() => focusNodeOnCanvas(person.id), 120);
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-slate-50"
+                  >
+                    <div>
+                      <p className="text-xs font-semibold text-slate-900">{person.name}</p>
+                      <p className="text-[11px] text-slate-500">{rel.englishLabel}</p>
+                    </div>
+                    <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800">
+                      {rel.label}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right Controls */}
+        <div className="flex items-center gap-2">
+          {isAdmin && data.people.length > 0 && (
+            <div className="hidden items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 lg:flex">
+              <Eye className="h-3.5 w-3.5 text-teal-700" />
+              <span className="text-[11px] font-medium text-teal-800">Viewing as:</span>
+              <select
+                value={viewerId}
+                onChange={(e) => {
+                  setViewerId(e.target.value);
+                  setSelectedPersonId(null);
+                }}
+                className="bg-transparent text-xs font-semibold text-teal-900 focus:outline-none"
+              >
+                {data.people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Suggestions Queue Button */}
+          <button
+            type="button"
+            onClick={() => setSuggestionsOpen(true)}
+            className="relative inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Bell className="h-3.5 w-3.5 text-amber-600" />
+            <span>{isAdmin ? "Suggestions" : "My Suggestions"}</span>
+            {pendingCount > 0 && (
+              <span className="rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                {pendingCount}
+              </span>
+            )}
+          </button>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setAccountsOpen(true)}
+              title="Manage family login accounts & access requests"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <UserCog className="h-3.5 w-3.5 text-teal-700" />
+              <span className="hidden sm:inline">Accounts</span>
+              {pendingRequestCount > 0 && (
+                <span className="rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                  {pendingRequestCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setAddModal({ open: true })}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-teal-700"
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            {isAdmin ? "Add Person" : "Suggest Person"}
+          </button>
+
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={handleExportJson}
+                title="Export JSON"
+                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+              >
+                <Download className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Import JSON"
+                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+              >
+                <Upload className="h-3.5 w-3.5" />
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json"
+                onChange={handleImportJson}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={handleClearTree}
+                title="Clear tree and start blank"
+                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={onLogout}
+            title="Sign out"
+            className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </header>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-medium text-white shadow-lg">
+          {toast}
+        </div>
+      )}
+
+      {/* Main Workspace */}
+      <div className="relative flex flex-1 overflow-hidden">
+        <div className="relative flex-1">
+          {/* Floating Canvas Toolbar */}
+          <div className="absolute left-4 top-4 z-10 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => focusNodeOnCanvas(viewerId)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm backdrop-blur hover:bg-slate-50"
+            >
+              <Crosshair className="h-3.5 w-3.5 text-teal-600" />
+              Center on Me
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpandAllInLaws((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur transition-colors ${
+                expandAllInLaws
+                  ? "border-rose-300 bg-rose-50 text-rose-800"
+                  : "border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              {expandAllInLaws ? "Collapse In-Laws" : "Expand All In-Laws"}
+            </button>
+            {!isAdmin && (
+              <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/90 px-2.5 py-1.5 text-[11px] text-slate-500 shadow-sm">
+                <Shield className="h-3 w-3 text-teal-600" />
+                Read-only · Edits go to Admin for approval
+              </span>
+            )}
+            {selectedPersonId && (
+              <button
+                type="button"
+                onClick={() => setSelectedPersonId(null)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm hover:bg-slate-50"
+              >
+                <X className="h-3.5 w-3.5" />
+                Clear Highlight
+              </button>
+            )}
+          </div>
+
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            onNodeClick={(_, node) => {
+              if (node.type === "person") {
+                setSelectedPersonId(node.id);
+              }
+            }}
+            onPaneClick={() => {
+              setSelectedPersonId(null);
+              setSearchOpen(false);
+            }}
+            minZoom={0.25}
+            maxZoom={1.75}
+            fitView
+          >
+            <Background gap={20} size={1} color="#e2e8f0" />
+            <Controls showInteractive={false} />
+            <MiniMap
+              nodeStrokeWidth={3}
+              zoomable
+              pannable
+              className="!rounded-xl !border !border-slate-200 !bg-white/90"
+            />
+          </ReactFlow>
+
+          {data.people.length === 0 && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
+              <div className="pointer-events-auto max-w-sm rounded-2xl border border-slate-200 bg-white/95 p-6 text-center shadow-lg backdrop-blur">
+                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-teal-50 text-teal-600">
+                  <GitBranch className="h-5 w-5" />
+                </div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Start Your Family Tree
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                  Add yourself or family members to begin building the tree.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setAddModal({ open: true })}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-teal-700"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Add Person
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Inspector Drawer */}
+        {selectedPerson && (
+          <InspectorDrawer
+            userRole={currentUser.role}
+            data={data}
+            viewerId={viewerId}
+            person={selectedPerson}
+            onClose={() => setSelectedPersonId(null)}
+            onSelectPerson={(id) => {
+              setSelectedPersonId(id);
+              setTimeout(() => focusNodeOnCanvas(id), 120);
+            }}
+            onFocusPerson={focusNodeOnCanvas}
+            onSwitchViewer={(id) => {
+              setViewerId(id);
+              setSelectedPersonId(null);
+              setTimeout(() => focusNodeOnCanvas(id), 150);
+            }}
+            onSaveCustomLabel={handleSaveCustomLabel}
+            onClearCustomLabel={handleClearCustomLabel}
+            onUpdatePerson={handleUpdatePerson}
+            onDeletePerson={handleDeletePerson}
+            onOpenAddRelative={(anchorId, role) =>
+              setAddModal({ open: true, anchorPersonId: anchorId, role })
+            }
+          />
+        )}
+      </div>
+
+      {/* Add / Suggest Person Modal */}
+      {addModal.open && (
+        <AddPersonModal
+          userRole={currentUser.role}
+          anchorPerson={data.people.find((p) => p.id === addModal.anchorPersonId)}
+          role={addModal.role}
+          onClose={() => setAddModal({ open: false })}
+          onSubmit={handleAddPersonSubmit}
+        />
+      )}
+
+      {/* Suggestions Review Modal */}
+      {suggestionsOpen && (
+        <SuggestionsModal
+          role={currentUser.role}
+          suggestions={suggestions}
+          onClose={() => setSuggestionsOpen(false)}
+          onReview={handleReviewSuggestion}
+        />
+      )}
+
+      {/* Family Accounts Modal (Admin Only) */}
+      {accountsOpen && isAdmin && (
+        <AccountsModal
+          people={data.people}
+          users={users}
+          requests={accountRequests}
+          currentUserId={currentUser.id}
+          onClose={() => setAccountsOpen(false)}
+          onReviewRequest={handleReviewRequest}
+          onCreateUser={handleCreateUser}
+          onDeleteUser={handleDeleteUser}
+        />
+      )}
+    </div>
+  );
+}
+
+export function FamilyTreeApp() {
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [currentUser, setCurrentUser] = useState<PublicUser | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((body: { user: PublicUser | null; needsSetup: boolean }) => {
+        setCurrentUser(body.user);
+        setNeedsSetup(body.needsSetup);
+        setCheckingAuth(false);
+      })
+      .catch(() => setCheckingAuth(false));
+  }, []);
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setCurrentUser(null);
+    setNeedsSetup(false);
+  };
+
+  if (checkingAuth) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50 text-xs font-medium text-slate-500">
+        Loading Kudumbam...
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <AuthGate
+        needsSetup={needsSetup}
+        onAuthenticated={(user) => {
+          setCurrentUser(user);
+          setNeedsSetup(false);
+        }}
+      />
+    );
+  }
+
+  return (
+    <ReactFlowProvider>
+      <FamilyTreeCanvas currentUser={currentUser} onLogout={handleLogout} />
+    </ReactFlowProvider>
+  );
+}
