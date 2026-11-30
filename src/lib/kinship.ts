@@ -1,6 +1,6 @@
 import type { FamilyTreeData, Gender, Person } from "@/types/family";
 
-export type StepRelation = "parent" | "child" | "spouse";
+export type StepRelation = "parent" | "child" | "spouse" | "sibling";
 
 export interface PathStep {
   fromId: string;
@@ -30,8 +30,8 @@ interface AdjEdge {
 }
 
 /**
- * Builds an undirected adjacency map over blood (parent/child) and union (spouse) edges.
- * Parent/child edges are ordered before spouse edges so BFS prefers blood paths on ties.
+ * Builds an undirected adjacency map over blood (parent/child/sibling) and union (spouse) edges.
+ * Direct blood/sibling edges are ordered before spouse edges so BFS prefers blood paths on ties.
  */
 function buildAdjacency(data: FamilyTreeData): Map<string, AdjEdge[]> {
   const adj = new Map<string, AdjEdge[]>();
@@ -40,9 +40,33 @@ function buildAdjacency(data: FamilyTreeData): Map<string, AdjEdge[]> {
     return adj.get(id)!;
   };
 
+  const childrenByParent = new Map<string, Set<string>>();
+
   for (const pc of data.parentChild) {
     ensure(pc.childId).push({ toId: pc.parentId, relation: "parent", edgeId: pc.id });
     ensure(pc.parentId).push({ toId: pc.childId, relation: "child", edgeId: pc.id });
+    if (!childrenByParent.has(pc.parentId)) {
+      childrenByParent.set(pc.parentId, new Set());
+    }
+    childrenByParent.get(pc.parentId)!.add(pc.childId);
+  }
+
+  // Add direct sibling edges between any two people sharing a parent
+  const seenSiblingPairs = new Set<string>();
+  for (const children of childrenByParent.values()) {
+    const list = Array.from(children);
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        const pairKey = a < b ? `${a}|${b}` : `${b}|${a}`;
+        if (seenSiblingPairs.has(pairKey)) continue;
+        seenSiblingPairs.add(pairKey);
+        const edgeId = `sib-${pairKey}`;
+        ensure(a).push({ toId: b, relation: "sibling", edgeId });
+        ensure(b).push({ toId: a, relation: "sibling", edgeId });
+      }
+    }
   }
 
   for (const u of data.unions) {
@@ -120,6 +144,7 @@ function inferSide(path: PathStep[], peopleMap: Map<string, Person>): FamilySide
   if (path.length === 0) return "self";
   if (path[0].relation === "spouse") return "in-law";
   if (path.some((s) => s.relation === "spouse")) return "in-law";
+  if (path[0].relation === "sibling" && path.length === 1) return "direct";
   if (path.every((s) => s.relation === "parent") && path.length === 1) return "direct";
   if (path.every((s) => s.relation === "child")) return "direct";
   if (path[0].relation === "parent") {
@@ -158,6 +183,7 @@ function computeDefaultLabels(
         english: gendered(g, "Husband", "Wife", "Spouse"),
       };
 
+    case "sibling":
     case "parent,child": {
       const age = compareAge(target, viewer);
       if (g === "male") {
@@ -189,6 +215,7 @@ function computeDefaultLabels(
         english: gendered(g, "Grandson", "Granddaughter", "Grandchild"),
       };
 
+    case "parent,sibling":
     case "parent,parent,child": {
       const parent1 = peopleMap.get(path[0].toId);
       const ageVsParent = compareAge(target, parent1);
@@ -236,9 +263,10 @@ function computeDefaultLabels(
       return { tamil: "Uncle / Aunt", english: "Uncle / Aunt" };
     }
 
+    case "parent,sibling,spouse":
     case "parent,parent,child,spouse": {
       const parent1 = peopleMap.get(path[0].toId);
-      const auntOrUncle = peopleMap.get(path[2].toId);
+      const auntOrUncle = peopleMap.get(path[path[1].relation === "sibling" ? 1 : 2].toId);
       const ageVsParent = compareAge(auntOrUncle, parent1);
 
       if (parent1?.gender === "male" && auntOrUncle?.gender === "male") {
@@ -272,9 +300,10 @@ function computeDefaultLabels(
       return { tamil: "Aunt / Uncle (by marriage)", english: "Aunt / Uncle (by marriage)" };
     }
 
+    case "parent,sibling,child":
     case "parent,parent,child,child": {
       const parent1 = peopleMap.get(path[0].toId);
-      const auntOrUncle = peopleMap.get(path[2].toId);
+      const auntOrUncle = peopleMap.get(path[path[1].relation === "sibling" ? 1 : 2].toId);
       const isParallel =
         parent1?.gender && auntOrUncle?.gender && parent1.gender === auntOrUncle.gender;
       const age = compareAge(target, viewer);
@@ -315,12 +344,14 @@ function computeDefaultLabels(
         english: gendered(g, "Father-in-law", "Mother-in-law", "Parent-in-law"),
       };
 
+    case "spouse,sibling":
     case "spouse,parent,child":
       return {
         tamil: gendered(g, "Machan / Kolundhanar", "Naathanaar / Madhini", "Sibling-in-law"),
         english: gendered(g, "Brother-in-law", "Sister-in-law", "Sibling-in-law"),
       };
 
+    case "sibling,spouse":
     case "parent,child,spouse":
       return {
         tamil: gendered(g, "Athimber / Maithunan", "Anni / Madhini", "Sibling's Spouse"),
@@ -333,6 +364,7 @@ function computeDefaultLabels(
         english: gendered(g, "Son-in-law", "Daughter-in-law", "Child-in-law"),
       };
 
+    case "sibling,child":
     case "parent,child,child":
       return {
         tamil: gendered(g, "Marumagan", "Marumagal", "Niece / Nephew"),

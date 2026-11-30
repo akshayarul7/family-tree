@@ -190,6 +190,19 @@ export async function buildLayoutedGraph(params: {
       activePathNodeIds.add(step.fromId);
       activePathNodeIds.add(step.toId);
       activePathEdgeIds.add(step.edgeId);
+      if (step.relation === "sibling") {
+        // Highlight the shared parent/union -> child edges on the canvas
+        const fromPc = data.parentChild.filter((pc) => pc.childId === step.fromId);
+        const toPc = data.parentChild.filter((pc) => pc.childId === step.toId);
+        for (const a of fromPc) {
+          for (const b of toPc) {
+            if (a.parentId === b.parentId || (a.unionId && a.unionId === b.unionId)) {
+              activePathEdgeIds.add(a.id);
+              activePathEdgeIds.add(b.id);
+            }
+          }
+        }
+      }
     }
   } else if (selectedPersonId === viewerId) {
     activePathNodeIds.add(viewerId);

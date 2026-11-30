@@ -46,4 +46,15 @@ describe("kinship engine", () => {
     expect(path).not.toBeNull();
     expect(path?.map((s) => s.relation)).toEqual(["spouse", "parent"]);
   });
+
+  it("includes sibling as part of the connection path", () => {
+    const sibPath = findShortestPath(SEED_FAMILY_DATA, "arjun", "divya");
+    expect(sibPath?.map((s) => s.relation)).toEqual(["sibling"]);
+
+    const unclePath = findShortestPath(SEED_FAMILY_DATA, "arjun", "rajaram");
+    expect(unclePath?.map((s) => s.relation)).toEqual(["parent", "sibling"]);
+
+    const inLawSibPath = findShortestPath(SEED_FAMILY_DATA, "arjun", "karthik");
+    expect(inLawSibPath?.map((s) => s.relation)).toEqual(["spouse", "sibling"]);
+  });
 });
