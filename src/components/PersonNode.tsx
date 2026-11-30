@@ -51,14 +51,14 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
   const borderStyle = isPendingSuggestion
     ? isSelected
       ? "border-dashed border-amber-500 ring-2 ring-amber-400/30 shadow-md"
-      : "border-dashed border-amber-400 shadow-sm"
+      : "border-dashed border-amber-400 shadow-sm hover:border-amber-500 hover:shadow-md hover:-translate-y-0.5"
     : isSelected
       ? "border-teal-600 ring-2 ring-teal-500/30 shadow-lg"
       : isViewer
-        ? "border-teal-500 ring-2 ring-teal-500/20 shadow-md"
+        ? "border-teal-500 ring-2 ring-teal-500/20 shadow-md hover:border-teal-600 hover:-translate-y-0.5"
         : isOnActivePath
-          ? "border-teal-500 shadow-md"
-          : "border-slate-200 hover:border-slate-300 shadow-sm";
+          ? "border-teal-500 shadow-md hover:border-teal-600 hover:-translate-y-0.5"
+          : "border-slate-200 hover:border-teal-400 hover:shadow-md hover:-translate-y-0.5 shadow-sm";
 
   const opacityClass = isDimmed
     ? "opacity-30"
