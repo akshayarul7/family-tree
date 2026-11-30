@@ -3,9 +3,9 @@
 import React, { useEffect, useState } from "react";
 import {
   ArrowRight,
+  Calendar,
   Crosshair,
   Eye,
-  MapPin,
   Pencil,
   RotateCcw,
   Trash2,
@@ -58,11 +58,7 @@ export function InspectorDrawer({
   const [editingProfile, setEditingProfile] = useState(false);
   const [nameDraft, setNameDraft] = useState(person.name);
   const [genderDraft, setGenderDraft] = useState<Gender>(person.gender);
-  const [birthYearDraft, setBirthYearDraft] = useState(
-    person.birthYear ? String(person.birthYear) : ""
-  );
-  const [locationDraft, setLocationDraft] = useState(person.location ?? "");
-  const [bioDraft, setBioDraft] = useState(person.bio ?? "");
+  const [birthDateDraft, setBirthDateDraft] = useState(person.birthDate ?? "");
 
   useEffect(() => {
     setEditingLabel(false);
@@ -70,9 +66,7 @@ export function InspectorDrawer({
     setEditingProfile(false);
     setNameDraft(person.name);
     setGenderDraft(person.gender);
-    setBirthYearDraft(person.birthYear ? String(person.birthYear) : "");
-    setLocationDraft(person.location ?? "");
-    setBioDraft(person.bio ?? "");
+    setBirthDateDraft(person.birthDate ?? "");
   }, [person, relationship.label]);
 
   const handleSaveLabel = (e: React.FormEvent) => {
@@ -87,17 +81,28 @@ export function InspectorDrawer({
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nameDraft.trim()) return;
-    const parsedYear = birthYearDraft.trim() ? Number(birthYearDraft.trim()) : undefined;
+    const derivedYear = birthDateDraft
+      ? Number(birthDateDraft.slice(0, 4))
+      : person.birthYear;
     onUpdatePerson({
       ...person,
       name: nameDraft.trim(),
       gender: genderDraft,
-      birthYear: Number.isFinite(parsedYear) ? parsedYear : undefined,
-      location: locationDraft.trim() || undefined,
-      bio: bioDraft.trim() || undefined,
+      birthDate: birthDateDraft || undefined,
+      birthYear: Number.isFinite(derivedYear) ? derivedYear : undefined,
     });
     setEditingProfile(false);
   };
+
+  const formattedBirthday = person.birthDate
+    ? new Date(`${person.birthDate}T00:00:00`).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : person.birthYear
+      ? `b. ${person.birthYear}`
+      : null;
 
   return (
     <aside className="flex h-full w-[360px] shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl">
@@ -107,10 +112,9 @@ export function InspectorDrawer({
           <h2 className="truncate text-lg font-semibold text-slate-900">{person.name}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
             <span className="capitalize">{person.gender}</span>
-            {person.birthYear && <span>· b. {person.birthYear}</span>}
-            {person.location && (
-              <span className="inline-flex items-center gap-0.5">
-                · <MapPin className="h-3 w-3" /> {person.location}
+            {formattedBirthday && (
+              <span className="inline-flex items-center gap-1">
+                · <Calendar className="h-3 w-3" /> {formattedBirthday}
               </span>
             )}
           </div>
@@ -327,34 +331,14 @@ export function InspectorDrawer({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600">Birth Year</label>
+                  <label className="block text-xs font-medium text-slate-600">Birthday</label>
                   <input
-                    type="number"
-                    value={birthYearDraft}
-                    onChange={(e) => setBirthYearDraft(e.target.value)}
-                    placeholder="e.g. 1998"
+                    type="date"
+                    value={birthDateDraft}
+                    onChange={(e) => setBirthDateDraft(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
                   />
                 </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600">Location</label>
-                <input
-                  type="text"
-                  value={locationDraft}
-                  onChange={(e) => setLocationDraft(e.target.value)}
-                  placeholder="City, State"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600">Notes / Bio</label>
-                <textarea
-                  rows={2}
-                  value={bioDraft}
-                  onChange={(e) => setBioDraft(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
-                />
               </div>
               <div className="flex justify-end gap-2">
                 <button
@@ -374,8 +358,8 @@ export function InspectorDrawer({
             </form>
           ) : (
             <div className="space-y-2 text-sm text-slate-600">
-              <p className="text-xs leading-relaxed text-slate-600">
-                {person.bio || "No bio added yet."}
+              <p className="text-xs text-slate-500">
+                {formattedBirthday ? `Birthday: ${formattedBirthday}` : "No birthday set."}
               </p>
               {!isViewer && (
                 <button

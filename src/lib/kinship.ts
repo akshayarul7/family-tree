@@ -94,10 +94,19 @@ export function findShortestPath(
   return null;
 }
 
+function getSortableBirth(p?: Person): string | null {
+  if (!p) return null;
+  if (p.birthDate) return p.birthDate;
+  if (p.birthYear !== undefined) return `${String(p.birthYear).padStart(4, "0")}-01-01`;
+  return null;
+}
+
 function compareAge(a?: Person, b?: Person): "older" | "younger" | "unknown" {
-  if (a?.birthYear === undefined || b?.birthYear === undefined) return "unknown";
-  if (a.birthYear < b.birthYear) return "older";
-  if (a.birthYear > b.birthYear) return "younger";
+  const ba = getSortableBirth(a);
+  const bb = getSortableBirth(b);
+  if (!ba || !bb) return "unknown";
+  if (ba < bb) return "older";
+  if (ba > bb) return "younger";
   return "unknown";
 }
 

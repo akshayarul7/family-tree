@@ -9,13 +9,15 @@ export function applyAddPerson(
   payload: AddPersonPayload
 ): { nextTree: FamilyTreeData; newPersonId: string } {
   const newId = `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const derivedYear = payload.birthDate
+    ? Number(payload.birthDate.slice(0, 4))
+    : payload.birthYear;
   const newPerson: Person = {
     id: newId,
     name: payload.name,
     gender: payload.gender,
-    birthYear: payload.birthYear,
-    location: payload.location,
-    bio: payload.bio,
+    birthDate: payload.birthDate,
+    birthYear: Number.isFinite(derivedYear) ? derivedYear : undefined,
   };
 
   const nextUnions = [...prev.unions];

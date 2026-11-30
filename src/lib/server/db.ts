@@ -62,10 +62,12 @@ async function ensurePgTables(pool: Pool): Promise<void> {
       name TEXT NOT NULL,
       nickname TEXT,
       gender TEXT NOT NULL,
+      birth_date TEXT,
       birth_year INTEGER,
       location TEXT,
       bio TEXT
     );
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS birth_date TEXT;
     CREATE TABLE IF NOT EXISTS unions (
       id TEXT PRIMARY KEY,
       partner1_id TEXT NOT NULL,
@@ -172,10 +174,11 @@ async function readDbPg(pool: Pool): Promise<FamilyDatabase> {
         name: string;
         nickname: string | null;
         gender: string;
+        birth_date: string | null;
         birth_year: number | null;
         location: string | null;
         bio: string | null;
-      }>("SELECT id, name, nickname, gender, birth_year, location, bio FROM people"),
+      }>("SELECT id, name, nickname, gender, birth_date, birth_year, location, bio FROM people"),
       pool.query<{ id: string; partner1_id: string; partner2_id: string; status: string }>(
         "SELECT id, partner1_id, partner2_id, status FROM unions"
       ),
@@ -236,6 +239,7 @@ async function readDbPg(pool: Pool): Promise<FamilyDatabase> {
         name: r.name,
         nickname: r.nickname ?? undefined,
         gender: r.gender as Gender,
+        birthDate: r.birth_date ?? undefined,
         birthYear: r.birth_year ?? undefined,
         location: r.location ?? undefined,
         bio: r.bio ?? undefined,
@@ -315,12 +319,13 @@ async function writeDbPg(pool: Pool, db: FamilyDatabase): Promise<void> {
 
     for (const p of db.tree.people) {
       await client.query(
-        "INSERT INTO people (id, name, nickname, gender, birth_year, location, bio) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO people (id, name, nickname, gender, birth_date, birth_year, location, bio) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         [
           p.id,
           p.name,
           p.nickname ?? null,
           p.gender,
+          p.birthDate ?? null,
           p.birthYear ?? null,
           p.location ?? null,
           p.bio ?? null,

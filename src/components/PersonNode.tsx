@@ -92,9 +92,9 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
             <p className="truncate text-sm font-semibold text-slate-900">
               {person.name}
             </p>
-            {person.birthYear && (
+            {(person.birthDate || person.birthYear) && (
               <span className="shrink-0 text-[11px] text-slate-400">
-                {person.birthYear}
+                {person.birthDate ? person.birthDate.slice(0, 4) : person.birthYear}
               </span>
             )}
           </div>

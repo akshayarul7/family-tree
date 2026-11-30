@@ -9,6 +9,7 @@ export interface Person {
   name: string;
   nickname?: string;
   gender: Gender;
+  birthDate?: string;
   birthYear?: number;
   location?: string;
   bio?: string;
@@ -84,9 +85,8 @@ export type RelativeRole = "parent" | "spouse" | "child" | "sibling";
 export interface AddPersonPayload {
   name: string;
   gender: Gender;
+  birthDate?: string;
   birthYear?: number;
-  location?: string;
-  bio?: string;
   anchorPersonId?: string;
   role?: RelativeRole;
 }

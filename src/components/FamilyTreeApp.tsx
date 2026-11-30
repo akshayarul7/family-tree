@@ -211,7 +211,6 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
         if (!q) return true;
         return (
           person.name.toLowerCase().includes(q) ||
-          (person.location?.toLowerCase().includes(q) ?? false) ||
           rel.label.toLowerCase().includes(q) ||
           rel.englishLabel.toLowerCase().includes(q)
         );
@@ -305,9 +304,8 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   const handleAddPersonSubmit = async (payload: {
     name: string;
     gender: Gender;
+    birthDate?: string;
     birthYear?: number;
-    location?: string;
-    bio?: string;
     anchorPersonId?: string;
     role?: RelativeRole;
   }) => {
@@ -515,7 +513,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
                 setSearchQuery(e.target.value);
                 setSearchOpen(true);
               }}
-              placeholder="Search name, city, or relation (e.g. Mama, Periyappa)..."
+              placeholder="Search name or relation (e.g. Mama, Periyappa)..."
               className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-7 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20"
             />
             {searchQuery && (

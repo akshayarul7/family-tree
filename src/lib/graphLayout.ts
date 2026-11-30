@@ -28,10 +28,21 @@ export const PERSON_NODE_HEIGHT = 92;
 export const UNION_NODE_SIZE = 22;
 export const COUPLE_GAP = 44;
 
+function getSortYear(p: Person): number {
+  if (p.birthDate) {
+    const y = Number(p.birthDate.slice(0, 4));
+    if (Number.isFinite(y)) return y;
+  }
+  return p.birthYear ?? 9999;
+}
+
 function comparePeople(a: Person, b: Person): number {
-  const ya = a.birthYear ?? 9999;
-  const yb = b.birthYear ?? 9999;
+  const ya = getSortYear(a);
+  const yb = getSortYear(b);
   if (ya !== yb) return ya - yb;
+  if (a.birthDate && b.birthDate && a.birthDate !== b.birthDate) {
+    return a.birthDate.localeCompare(b.birthDate);
+  }
   return a.name.localeCompare(b.name);
 }
 

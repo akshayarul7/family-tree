@@ -12,9 +12,8 @@ interface AddPersonModalProps {
   onSubmit: (payload: {
     name: string;
     gender: Gender;
+    birthDate?: string;
     birthYear?: number;
-    location?: string;
-    bio?: string;
     anchorPersonId?: string;
     role?: RelativeRole;
   }) => void;
@@ -36,23 +35,21 @@ export function AddPersonModal({
 }: AddPersonModalProps) {
   const [name, setName] = useState("");
   const [gender, setGender] = useState<Gender>("male");
-  const [birthYear, setBirthYear] = useState("");
-  const [location, setLocation] = useState("");
-  const [bio, setBio] = useState("");
+  const [birthDate, setBirthDate] = useState("");
 
-  const baseTitle = anchorPerson && role ? `${ROLE_TITLES[role]} of ${anchorPerson.name}` : "Add Family Member";
+  const baseTitle =
+    anchorPerson && role ? `${ROLE_TITLES[role]} of ${anchorPerson.name}` : "Add Family Member";
   const title = userRole === "admin" ? baseTitle : `Suggest: ${baseTitle}`;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    const parsedYear = birthYear.trim() ? Number(birthYear.trim()) : undefined;
+    const derivedYear = birthDate ? Number(birthDate.slice(0, 4)) : undefined;
     onSubmit({
       name: name.trim(),
       gender,
-      birthYear: Number.isFinite(parsedYear) ? parsedYear : undefined,
-      location: location.trim() || undefined,
-      bio: bio.trim() || undefined,
+      birthDate: birthDate || undefined,
+      birthYear: Number.isFinite(derivedYear) ? derivedYear : undefined,
       anchorPersonId: anchorPerson?.id,
       role,
     });
@@ -104,38 +101,15 @@ export function AddPersonModal({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700">
-                Birth Year
+                Birthday
               </label>
               <input
-                type="number"
-                value={birthYear}
-                onChange={(e) => setBirthYear(e.target.value)}
-                placeholder="e.g. 1995"
+                type="date"
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
               />
             </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700">Location</label>
-            <input
-              type="text"
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              placeholder="e.g. Chennai, TN"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700">Notes / Bio</label>
-            <textarea
-              rows={2}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              placeholder="Optional notes..."
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none"
-            />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
