@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { BLANK_FAMILY_DATA } from "@/data/seedFamily";
 import { getSessionUser, readDb, writeDb } from "@/lib/server/db";
 import {
   applyAddPerson,
@@ -18,8 +17,7 @@ export async function POST(req: Request) {
     | { action: "add_person"; payload: AddPersonPayload }
     | { action: "update_person"; payload: Person }
     | { action: "delete_person"; personId: string }
-    | { action: "import_tree"; tree: FamilyTreeData }
-    | { action: "clear_tree" };
+    | { action: "import_tree"; tree: FamilyTreeData };
 
   const db = await readDb();
   let newPersonId: string | undefined;
@@ -50,10 +48,6 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Invalid tree data." }, { status: 400 });
       }
       db.tree = body.tree;
-      break;
-    }
-    case "clear_tree": {
-      db.tree = BLANK_FAMILY_DATA;
       break;
     }
     default:

@@ -20,7 +20,6 @@ import {
   Eye,
   GitBranch,
   LogOut,
-  RotateCcw,
   Search,
   Shield,
   Upload,
@@ -660,21 +659,6 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     e.target.value = "";
   };
 
-  const handleClearTree = async () => {
-    const res = await fetch("/api/tree/mutate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "clear_tree" }),
-    });
-    if (res.ok) {
-      const { tree } = (await res.json()) as { tree: FamilyTreeData };
-      setData(tree);
-      setSelectedPersonId(null);
-      setExpandedInLawIds(new Set());
-      setExpandAllInLaws(false);
-    }
-  };
-
   const pendingCount = useMemo(
     () => suggestions.filter((s) => s.status === "pending").length,
     [suggestions]
@@ -875,14 +859,6 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
                 onChange={handleImportJson}
                 className="hidden"
               />
-              <button
-                type="button"
-                onClick={handleClearTree}
-                title="Clear tree and start blank"
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
             </>
           )}
 
