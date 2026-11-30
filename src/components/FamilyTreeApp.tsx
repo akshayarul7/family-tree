@@ -7,6 +7,8 @@ import {
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  useEdgesState,
+  useNodesState,
   useReactFlow,
   type Edge,
   type Node,
@@ -96,8 +98,8 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [accountsOpen, setAccountsOpen] = useState(false);
 
-  const [nodes, setNodes] = useState<Node[]>([]);
-  const [edges, setEdges] = useState<Edge[]>([]);
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -831,6 +833,8 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
           <ReactFlow
             nodes={nodes}
             edges={edges}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
             nodeTypes={nodeTypes}
             onNodeClick={(_, node) => {
               if (node.type === "person") {

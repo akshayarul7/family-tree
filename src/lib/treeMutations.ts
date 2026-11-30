@@ -29,7 +29,7 @@ export function applyAddPerson(
 
   if (anchorId && role === "spouse") {
     nextUnions.push({
-      id: `u-${Date.now()}`,
+      id: `u-${newId}`,
       partner1Id: anchorId,
       partner2Id: newId,
       status: "married",
@@ -41,14 +41,14 @@ export function applyAddPerson(
     if (union) {
       nextPc.push(
         {
-          id: `pc-${Date.now()}-1`,
+          id: `pc-${newId}-1`,
           parentId: union.partner1Id,
           childId: newId,
           unionId: union.id,
           kind: "biological",
         },
         {
-          id: `pc-${Date.now()}-2`,
+          id: `pc-${newId}-2`,
           parentId: union.partner2Id,
           childId: newId,
           unionId: union.id,
@@ -57,7 +57,7 @@ export function applyAddPerson(
       );
     } else {
       nextPc.push({
-        id: `pc-${Date.now()}`,
+        id: `pc-${newId}`,
         parentId: anchorId,
         childId: newId,
         kind: "biological",
@@ -66,7 +66,7 @@ export function applyAddPerson(
   } else if (anchorId && role === "parent") {
     const existingParentEdge = prev.parentChild.find((pc) => pc.childId === anchorId);
     if (existingParentEdge) {
-      const unionId = existingParentEdge.unionId ?? `u-${Date.now()}`;
+      const unionId = existingParentEdge.unionId ?? `u-${newId}`;
       if (!existingParentEdge.unionId) {
         nextUnions.push({
           id: unionId,
@@ -81,7 +81,7 @@ export function applyAddPerson(
         }
       }
       nextPc.push({
-        id: `pc-${Date.now()}`,
+        id: `pc-${newId}`,
         parentId: newId,
         childId: anchorId,
         unionId,
@@ -89,7 +89,7 @@ export function applyAddPerson(
       });
     } else {
       nextPc.push({
-        id: `pc-${Date.now()}`,
+        id: `pc-${newId}`,
         parentId: newId,
         childId: anchorId,
         kind: "biological",
@@ -99,7 +99,7 @@ export function applyAddPerson(
     const parentEdges = prev.parentChild.filter((pc) => pc.childId === anchorId);
     parentEdges.forEach((pe, idx) => {
       nextPc.push({
-        id: `pc-${Date.now()}-${idx}`,
+        id: `pc-${newId}-${idx}`,
         parentId: pe.parentId,
         childId: newId,
         unionId: pe.unionId,
