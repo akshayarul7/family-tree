@@ -73,7 +73,11 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   const [suggestions, setSuggestions] = useState<EditSuggestion[]>([]);
   const [users, setUsers] = useState<PublicUser[]>([]);
   const [accountRequests, setAccountRequests] = useState<PublicAccountRequest[]>([]);
+  const [simulateMemberMode, setSimulateMemberMode] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  const effectiveRole: "admin" | "member" =
+    isAdmin && !simulateMemberMode ? "admin" : "member";
 
   const [viewerId, setViewerId] = useState<string>(currentUser.personId);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
@@ -273,7 +277,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   };
 
   const handleUpdatePerson = async (updated: Person) => {
-    if (isAdmin) {
+    if (effectiveRole === "admin") {
       const res = await fetch("/api/tree/mutate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -302,7 +306,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   };
 
   const handleDeletePerson = async (personId: string) => {
-    if (isAdmin) {
+    if (effectiveRole === "admin") {
       const res = await fetch("/api/tree/mutate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -335,7 +339,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     anchorPersonId?: string;
     role?: RelativeRole;
   }) => {
-    if (isAdmin) {
+    if (effectiveRole === "admin") {
       const res = await fetch("/api/tree/mutate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -709,7 +713,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
             className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-teal-700"
           >
             <UserPlus className="h-3.5 w-3.5" />
-            {isAdmin ? "Add Person" : "Suggest Person"}
+            {effectiveRole === "admin" ? "Add Person" : "Suggest Person"}
           </button>
 
           {isAdmin && (
@@ -791,6 +795,21 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
               <Users className="h-3.5 w-3.5" />
               {expandAllInLaws ? "Collapse In-Laws" : "Expand All In-Laws"}
             </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setSimulateMemberMode((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur transition-colors ${
+                  simulateMemberMode
+                    ? "border-amber-300 bg-amber-50 text-amber-800"
+                    : "border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50"
+                }`}
+                title="Toggle between direct admin edits and testing member suggestions"
+              >
+                <Shield className="h-3.5 w-3.5" />
+                {simulateMemberMode ? "Mode: Suggest (Test)" : "Mode: Direct Edit"}
+              </button>
+            )}
             {!isAdmin && (
               <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/90 px-2.5 py-1.5 text-[11px] text-slate-500 shadow-sm">
                 <Shield className="h-3 w-3 text-teal-600" />
@@ -864,7 +883,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
         {/* Right Inspector Drawer */}
         {selectedPerson && (
           <InspectorDrawer
-            userRole={currentUser.role}
+            userRole={effectiveRole}
             data={displayTree}
             viewerId={viewerId}
             person={selectedPerson}
@@ -896,7 +915,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
       {/* Add / Suggest Person Modal */}
       {addModal.open && (
         <AddPersonModal
-          userRole={currentUser.role}
+          userRole={effectiveRole}
           anchorPerson={displayTree.people.find((p) => p.id === addModal.anchorPersonId)}
           role={addModal.role}
           onClose={() => setAddModal({ open: false })}
