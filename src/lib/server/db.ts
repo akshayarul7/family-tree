@@ -7,8 +7,11 @@ import { BLANK_FAMILY_DATA } from "@/data/seedFamily";
 import type {
   EditSuggestion,
   FamilyTreeData,
+  Gender,
+  ParentChildKind,
   PublicAccountRequest,
   PublicUser,
+  UnionStatus,
   UserRole,
 } from "@/types/family";
 
@@ -47,14 +50,95 @@ function getPgPool(): Pool | null {
   return pgPool;
 }
 
-async function ensurePgTable(pool: Pool): Promise<void> {
+async function ensurePgTables(pool: Pool): Promise<void> {
   if (pgInitialized) return;
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS kudumbam_store (
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS people (
       id TEXT PRIMARY KEY,
-      data JSONB NOT NULL
-    )
+      name TEXT NOT NULL,
+      nickname TEXT,
+      gender TEXT NOT NULL,
+      birth_year INTEGER,
+      location TEXT,
+      bio TEXT
+    );
+    CREATE TABLE IF NOT EXISTS unions (
+      id TEXT PRIMARY KEY,
+      partner1_id TEXT NOT NULL,
+      partner2_id TEXT NOT NULL,
+      status TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS parent_child (
+      id TEXT PRIMARY KEY,
+      parent_id TEXT NOT NULL,
+      child_id TEXT NOT NULL,
+      union_id TEXT,
+      kind TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS custom_labels (
+      id TEXT PRIMARY KEY,
+      viewer_id TEXT NOT NULL,
+      target_person_id TEXT NOT NULL,
+      label TEXT NOT NULL,
+      notes TEXT
+    );
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      role TEXT NOT NULL,
+      person_id TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS account_requests (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      note TEXT,
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      reviewed_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS suggestions (
+      id TEXT PRIMARY KEY,
+      submitted_by_user_id TEXT NOT NULL,
+      submitted_by_name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      target_person_id TEXT,
+      payload JSONB NOT NULL,
+      summary TEXT NOT NULL,
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      reviewed_at TEXT,
+      review_note TEXT
+    );
   `);
+
+  // One-time migration from legacy kudumbam_store if normalized tables are empty
+  const peopleCount = await pool.query<{ count: string }>("SELECT COUNT(*) AS count FROM people");
+  const usersCount = await pool.query<{ count: string }>("SELECT COUNT(*) AS count FROM users");
+  if (Number(peopleCount.rows[0]?.count ?? 0) === 0 && Number(usersCount.rows[0]?.count ?? 0) === 0) {
+    const legacyExists = await pool.query<{ exists: boolean }>(
+      "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'kudumbam_store') AS exists"
+    );
+    if (legacyExists.rows[0]?.exists) {
+      const legacy = await pool.query<{ data: Partial<FamilyDatabase> }>(
+        "SELECT data FROM kudumbam_store WHERE id = 'main'"
+      );
+      if (legacy.rows.length > 0) {
+        pgInitialized = true;
+        await writeDbPg(pool, normalizeDb(legacy.rows[0].data));
+        return;
+      }
+    }
+  }
+
   pgInitialized = true;
 }
 
@@ -74,6 +158,242 @@ function normalizeDb(parsed: Partial<FamilyDatabase>): FamilyDatabase {
     suggestions: parsed.suggestions ?? [],
     accountRequests: parsed.accountRequests ?? [],
   };
+}
+
+async function readDbPg(pool: Pool): Promise<FamilyDatabase> {
+  await ensurePgTables(pool);
+  const [settingsRes, peopleRes, unionsRes, pcRes, labelsRes, usersRes, reqRes, sugRes] =
+    await Promise.all([
+      pool.query<{ value: string }>("SELECT value FROM app_settings WHERE key = 'default_viewer_id'"),
+      pool.query<{
+        id: string;
+        name: string;
+        nickname: string | null;
+        gender: string;
+        birth_year: number | null;
+        location: string | null;
+        bio: string | null;
+      }>("SELECT id, name, nickname, gender, birth_year, location, bio FROM people"),
+      pool.query<{ id: string; partner1_id: string; partner2_id: string; status: string }>(
+        "SELECT id, partner1_id, partner2_id, status FROM unions"
+      ),
+      pool.query<{
+        id: string;
+        parent_id: string;
+        child_id: string;
+        union_id: string | null;
+        kind: string;
+      }>("SELECT id, parent_id, child_id, union_id, kind FROM parent_child"),
+      pool.query<{
+        id: string;
+        viewer_id: string;
+        target_person_id: string;
+        label: string;
+        notes: string | null;
+      }>("SELECT id, viewer_id, target_person_id, label, notes FROM custom_labels"),
+      pool.query<{
+        id: string;
+        email: string;
+        name: string;
+        role: string;
+        person_id: string;
+        password_hash: string;
+        created_at: string;
+      }>("SELECT id, email, name, role, person_id, password_hash, created_at FROM users"),
+      pool.query<{
+        id: string;
+        name: string;
+        email: string;
+        password_hash: string;
+        note: string | null;
+        status: string;
+        created_at: string;
+        reviewed_at: string | null;
+      }>("SELECT id, name, email, password_hash, note, status, created_at, reviewed_at FROM account_requests"),
+      pool.query<{
+        id: string;
+        submitted_by_user_id: string;
+        submitted_by_name: string;
+        type: string;
+        target_person_id: string | null;
+        payload: EditSuggestion["payload"];
+        summary: string;
+        status: string;
+        created_at: string;
+        reviewed_at: string | null;
+        review_note: string | null;
+      }>("SELECT id, submitted_by_user_id, submitted_by_name, type, target_person_id, payload, summary, status, created_at, reviewed_at, review_note FROM suggestions"),
+    ]);
+
+  return {
+    tree: {
+      defaultViewerId: settingsRes.rows[0]?.value ?? "",
+      people: peopleRes.rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        nickname: r.nickname ?? undefined,
+        gender: r.gender as Gender,
+        birthYear: r.birth_year ?? undefined,
+        location: r.location ?? undefined,
+        bio: r.bio ?? undefined,
+      })),
+      unions: unionsRes.rows.map((r) => ({
+        id: r.id,
+        partner1Id: r.partner1_id,
+        partner2Id: r.partner2_id,
+        status: r.status as UnionStatus,
+      })),
+      parentChild: pcRes.rows.map((r) => ({
+        id: r.id,
+        parentId: r.parent_id,
+        childId: r.child_id,
+        unionId: r.union_id ?? undefined,
+        kind: r.kind as ParentChildKind,
+      })),
+      customLabels: labelsRes.rows.map((r) => ({
+        id: r.id,
+        viewerId: r.viewer_id,
+        targetPersonId: r.target_person_id,
+        label: r.label,
+        notes: r.notes ?? undefined,
+      })),
+    },
+    users: usersRes.rows.map((r) => ({
+      id: r.id,
+      email: r.email,
+      name: r.name,
+      role: r.role as UserRole,
+      personId: r.person_id,
+      passwordHash: r.password_hash,
+      createdAt: r.created_at,
+    })),
+    accountRequests: reqRes.rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      email: r.email,
+      passwordHash: r.password_hash,
+      note: r.note ?? undefined,
+      status: r.status as PublicAccountRequest["status"],
+      createdAt: r.created_at,
+      reviewedAt: r.reviewed_at ?? undefined,
+    })),
+    suggestions: sugRes.rows.map((r) => ({
+      id: r.id,
+      submittedByUserId: r.submitted_by_user_id,
+      submittedByName: r.submitted_by_name,
+      type: r.type as EditSuggestion["type"],
+      targetPersonId: r.target_person_id ?? undefined,
+      payload: r.payload,
+      summary: r.summary,
+      status: r.status as EditSuggestion["status"],
+      createdAt: r.created_at,
+      reviewedAt: r.reviewed_at ?? undefined,
+      reviewNote: r.review_note ?? undefined,
+    })),
+  };
+}
+
+async function writeDbPg(pool: Pool, db: FamilyDatabase): Promise<void> {
+  await ensurePgTables(pool);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      "TRUNCATE TABLE app_settings, people, unions, parent_child, custom_labels, users, account_requests, suggestions"
+    );
+
+    if (db.tree.defaultViewerId) {
+      await client.query(
+        "INSERT INTO app_settings (key, value) VALUES ('default_viewer_id', $1)",
+        [db.tree.defaultViewerId]
+      );
+    }
+
+    for (const p of db.tree.people) {
+      await client.query(
+        "INSERT INTO people (id, name, nickname, gender, birth_year, location, bio) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        [
+          p.id,
+          p.name,
+          p.nickname ?? null,
+          p.gender,
+          p.birthYear ?? null,
+          p.location ?? null,
+          p.bio ?? null,
+        ]
+      );
+    }
+
+    for (const u of db.tree.unions) {
+      await client.query(
+        "INSERT INTO unions (id, partner1_id, partner2_id, status) VALUES ($1, $2, $3, $4)",
+        [u.id, u.partner1Id, u.partner2Id, u.status]
+      );
+    }
+
+    for (const pc of db.tree.parentChild) {
+      await client.query(
+        "INSERT INTO parent_child (id, parent_id, child_id, union_id, kind) VALUES ($1, $2, $3, $4, $5)",
+        [pc.id, pc.parentId, pc.childId, pc.unionId ?? null, pc.kind]
+      );
+    }
+
+    for (const cl of db.tree.customLabels) {
+      await client.query(
+        "INSERT INTO custom_labels (id, viewer_id, target_person_id, label, notes) VALUES ($1, $2, $3, $4, $5)",
+        [cl.id, cl.viewerId, cl.targetPersonId, cl.label, cl.notes ?? null]
+      );
+    }
+
+    for (const u of db.users) {
+      await client.query(
+        "INSERT INTO users (id, email, name, role, person_id, password_hash, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        [u.id, u.email, u.name, u.role, u.personId, u.passwordHash, u.createdAt]
+      );
+    }
+
+    for (const r of db.accountRequests) {
+      await client.query(
+        "INSERT INTO account_requests (id, name, email, password_hash, note, status, created_at, reviewed_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        [
+          r.id,
+          r.name,
+          r.email,
+          r.passwordHash,
+          r.note ?? null,
+          r.status,
+          r.createdAt,
+          r.reviewedAt ?? null,
+        ]
+      );
+    }
+
+    for (const s of db.suggestions) {
+      await client.query(
+        "INSERT INTO suggestions (id, submitted_by_user_id, submitted_by_name, type, target_person_id, payload, summary, status, created_at, reviewed_at, review_note) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11)",
+        [
+          s.id,
+          s.submittedByUserId,
+          s.submittedByName,
+          s.type,
+          s.targetPersonId ?? null,
+          JSON.stringify(s.payload),
+          s.summary,
+          s.status,
+          s.createdAt,
+          s.reviewedAt ?? null,
+          s.reviewNote ?? null,
+        ]
+      );
+    }
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 function ensureDataDir() {
@@ -96,19 +416,7 @@ function getAuthSecret(): string {
 export async function readDb(): Promise<FamilyDatabase> {
   const pool = getPgPool();
   if (pool) {
-    await ensurePgTable(pool);
-    const res = await pool.query<{ data: Partial<FamilyDatabase> }>(
-      "SELECT data FROM kudumbam_store WHERE id = 'main'"
-    );
-    if (res.rows.length === 0) {
-      const initial = emptyDb();
-      await pool.query(
-        "INSERT INTO kudumbam_store (id, data) VALUES ('main', $1::jsonb)",
-        [JSON.stringify(initial)]
-      );
-      return initial;
-    }
-    return normalizeDb(res.rows[0].data);
+    return readDbPg(pool);
   }
 
   ensureDataDir();
@@ -124,12 +432,7 @@ export async function readDb(): Promise<FamilyDatabase> {
 export async function writeDb(db: FamilyDatabase): Promise<void> {
   const pool = getPgPool();
   if (pool) {
-    await ensurePgTable(pool);
-    await pool.query(
-      `INSERT INTO kudumbam_store (id, data) VALUES ('main', $1::jsonb)
-       ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
-      [JSON.stringify(db)]
-    );
+    await writeDbPg(pool, db);
     return;
   }
 
