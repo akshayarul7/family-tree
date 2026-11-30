@@ -317,82 +317,114 @@ async function writeDbPg(pool: Pool, db: FamilyDatabase): Promise<void> {
       );
     }
 
-    for (const p of db.tree.people) {
+    if (db.tree.people.length > 0) {
       await client.query(
-        "INSERT INTO people (id, name, nickname, gender, birth_date, birth_year, location, bio) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        `INSERT INTO people (id, name, nickname, gender, birth_date, birth_year, location, bio)
+         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::int[], $7::text[], $8::text[])`,
         [
-          p.id,
-          p.name,
-          p.nickname ?? null,
-          p.gender,
-          p.birthDate ?? null,
-          p.birthYear ?? null,
-          p.location ?? null,
-          p.bio ?? null,
+          db.tree.people.map((p) => p.id),
+          db.tree.people.map((p) => p.name),
+          db.tree.people.map((p) => p.nickname ?? null),
+          db.tree.people.map((p) => p.gender),
+          db.tree.people.map((p) => p.birthDate ?? null),
+          db.tree.people.map((p) => p.birthYear ?? null),
+          db.tree.people.map((p) => p.location ?? null),
+          db.tree.people.map((p) => p.bio ?? null),
         ]
       );
     }
 
-    for (const u of db.tree.unions) {
+    if (db.tree.unions.length > 0) {
       await client.query(
-        "INSERT INTO unions (id, partner1_id, partner2_id, status) VALUES ($1, $2, $3, $4)",
-        [u.id, u.partner1Id, u.partner2Id, u.status]
-      );
-    }
-
-    for (const pc of db.tree.parentChild) {
-      await client.query(
-        "INSERT INTO parent_child (id, parent_id, child_id, union_id, kind) VALUES ($1, $2, $3, $4, $5)",
-        [pc.id, pc.parentId, pc.childId, pc.unionId ?? null, pc.kind]
-      );
-    }
-
-    for (const cl of db.tree.customLabels) {
-      await client.query(
-        "INSERT INTO custom_labels (id, viewer_id, target_person_id, label, notes) VALUES ($1, $2, $3, $4, $5)",
-        [cl.id, cl.viewerId, cl.targetPersonId, cl.label, cl.notes ?? null]
-      );
-    }
-
-    for (const u of db.users) {
-      await client.query(
-        "INSERT INTO users (id, email, name, role, person_id, password_hash, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-        [u.id, u.email, u.name, u.role, u.personId, u.passwordHash, u.createdAt]
-      );
-    }
-
-    for (const r of db.accountRequests) {
-      await client.query(
-        "INSERT INTO account_requests (id, name, email, password_hash, person_id, note, status, created_at, reviewed_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        `INSERT INTO unions (id, partner1_id, partner2_id, status)
+         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[])`,
         [
-          r.id,
-          r.name,
-          r.email,
-          r.passwordHash,
-          r.personId ?? null,
-          r.note ?? null,
-          r.status,
-          r.createdAt,
-          r.reviewedAt ?? null,
+          db.tree.unions.map((u) => u.id),
+          db.tree.unions.map((u) => u.partner1Id),
+          db.tree.unions.map((u) => u.partner2Id),
+          db.tree.unions.map((u) => u.status),
         ]
       );
     }
 
-    for (const s of db.suggestions) {
+    if (db.tree.parentChild.length > 0) {
       await client.query(
-        "INSERT INTO suggestions (id, submitted_by_user_id, submitted_by_name, type, target_person_id, payload, summary, status, created_at, reviewed_at, review_note) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11)",
+        `INSERT INTO parent_child (id, parent_id, child_id, union_id, kind)
+         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])`,
         [
-          s.id,
-          s.submittedByUserId,
-          s.submittedByName,
-          s.type,
-          s.targetPersonId ?? null,
-          JSON.stringify(s.payload),
-          s.summary,
-          s.status,
-          s.createdAt,
-          s.reviewedAt ?? null,
-          s.reviewNote ?? null,
+          db.tree.parentChild.map((pc) => pc.id),
+          db.tree.parentChild.map((pc) => pc.parentId),
+          db.tree.parentChild.map((pc) => pc.childId),
+          db.tree.parentChild.map((pc) => pc.unionId ?? null),
+          db.tree.parentChild.map((pc) => pc.kind),
+        ]
+      );
+    }
+
+    if (db.tree.customLabels.length > 0) {
+      await client.query(
+        `INSERT INTO custom_labels (id, viewer_id, target_person_id, label, notes)
+         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])`,
+        [
+          db.tree.customLabels.map((cl) => cl.id),
+          db.tree.customLabels.map((cl) => cl.viewerId),
+          db.tree.customLabels.map((cl) => cl.targetPersonId),
+          db.tree.customLabels.map((cl) => cl.label),
+          db.tree.customLabels.map((cl) => cl.notes ?? null),
+        ]
+      );
+    }
+
+    if (db.users.length > 0) {
+      await client.query(
+        `INSERT INTO users (id, email, name, role, person_id, password_hash, created_at)
+         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[])`,
+        [
+          db.users.map((u) => u.id),
+          db.users.map((u) => u.email),
+          db.users.map((u) => u.name),
+          db.users.map((u) => u.role),
+          db.users.map((u) => u.personId),
+          db.users.map((u) => u.passwordHash),
+          db.users.map((u) => u.createdAt),
+        ]
+      );
+    }
+
+    if (db.accountRequests.length > 0) {
+      await client.query(
+        `INSERT INTO account_requests (id, name, email, password_hash, person_id, note, status, created_at, reviewed_at)
+         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[])`,
+        [
+          db.accountRequests.map((r) => r.id),
+          db.accountRequests.map((r) => r.name),
+          db.accountRequests.map((r) => r.email),
+          db.accountRequests.map((r) => r.passwordHash),
+          db.accountRequests.map((r) => r.personId ?? null),
+          db.accountRequests.map((r) => r.note ?? null),
+          db.accountRequests.map((r) => r.status),
+          db.accountRequests.map((r) => r.createdAt),
+          db.accountRequests.map((r) => r.reviewedAt ?? null),
+        ]
+      );
+    }
+
+    if (db.suggestions.length > 0) {
+      await client.query(
+        `INSERT INTO suggestions (id, submitted_by_user_id, submitted_by_name, type, target_person_id, payload, summary, status, created_at, reviewed_at, review_note)
+         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::jsonb[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[])`,
+        [
+          db.suggestions.map((s) => s.id),
+          db.suggestions.map((s) => s.submittedByUserId),
+          db.suggestions.map((s) => s.submittedByName),
+          db.suggestions.map((s) => s.type),
+          db.suggestions.map((s) => s.targetPersonId ?? null),
+          db.suggestions.map((s) => JSON.stringify(s.payload)),
+          db.suggestions.map((s) => s.summary),
+          db.suggestions.map((s) => s.status),
+          db.suggestions.map((s) => s.createdAt),
+          db.suggestions.map((s) => s.reviewedAt ?? null),
+          db.suggestions.map((s) => s.reviewNote ?? null),
         ]
       );
     }

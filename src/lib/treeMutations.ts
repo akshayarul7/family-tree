@@ -64,8 +64,9 @@ export function applyAddPerson(
       });
     }
   } else if (anchorId && role === "parent") {
-    const existingParentEdge = prev.parentChild.find((pc) => pc.childId === anchorId);
-    if (existingParentEdge) {
+    const existingParentEdges = prev.parentChild.filter((pc) => pc.childId === anchorId);
+    if (existingParentEdges.length === 1) {
+      const existingParentEdge = existingParentEdges[0];
       const unionId = existingParentEdge.unionId ?? `u-${newId}`;
       if (!existingParentEdge.unionId) {
         nextUnions.push({

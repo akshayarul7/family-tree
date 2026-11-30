@@ -32,6 +32,11 @@ import {
 import { BLANK_FAMILY_DATA } from "@/data/seedFamily";
 import { overlayPendingSuggestions } from "@/lib/overlayPending";
 import {
+  applyAddPerson,
+  applyDeletePerson,
+  applyUpdatePerson,
+} from "@/lib/treeMutations";
+import {
   buildLayoutedGraph,
   PERSON_NODE_HEIGHT,
   PERSON_NODE_WIDTH,
@@ -280,6 +285,8 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
 
   const handleUpdatePerson = async (updated: Person) => {
     if (effectiveRole === "admin") {
+      const prevData = data;
+      setData((curr) => applyUpdatePerson(curr, updated));
       const res = await fetch("/api/tree/mutate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -288,6 +295,9 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
       if (res.ok) {
         const { tree } = (await res.json()) as { tree: FamilyTreeData };
         setData(tree);
+      } else {
+        setData(prevData);
+        showToast("Failed to update person.");
       }
     } else {
       const res = await fetch("/api/suggestions", {
@@ -309,6 +319,11 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
 
   const handleDeletePerson = async (personId: string) => {
     if (effectiveRole === "admin") {
+      const prevData = data;
+      const prevSelected = selectedPersonId;
+      setData((curr) => applyDeletePerson(curr, personId));
+      if (selectedPersonId === personId) setSelectedPersonId(null);
+
       const res = await fetch("/api/tree/mutate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -317,7 +332,10 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
       if (res.ok) {
         const { tree } = (await res.json()) as { tree: FamilyTreeData };
         setData(tree);
-        if (selectedPersonId === personId) setSelectedPersonId(null);
+      } else {
+        setData(prevData);
+        setSelectedPersonId(prevSelected);
+        showToast("Failed to remove person.");
       }
     } else {
       const res = await fetch("/api/suggestions", {
@@ -341,38 +359,64 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     anchorPersonId?: string;
     role?: RelativeRole;
   }) => {
+    const provisionalPersonId = `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const fullPayload: AddPersonPayload = { ...payload, provisionalPersonId };
+
     if (effectiveRole === "admin") {
+      const prevData = data;
+      const optimistic = applyAddPerson(data, fullPayload);
+      setData(optimistic.nextTree);
+      setSelectedPersonId(optimistic.newPersonId);
+
       const res = await fetch("/api/tree/mutate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "add_person",
-          payload: payload as AddPersonPayload,
+          payload: fullPayload,
         }),
       });
       if (res.ok) {
-        const { tree, newPersonId } = (await res.json()) as {
-          tree: FamilyTreeData;
-          newPersonId?: string;
-        };
+        const { tree } = (await res.json()) as { tree: FamilyTreeData };
         setData(tree);
-        if (newPersonId) setSelectedPersonId(newPersonId);
+      } else {
+        setData(prevData);
+        setSelectedPersonId(null);
+        showToast("Failed to add person.");
       }
     } else {
+      const tempId = `temp-${Date.now()}`;
+      const optimisticSug: EditSuggestion = {
+        id: tempId,
+        submittedByUserId: currentUser.id,
+        submittedByName: currentUser.name,
+        type: "add_person",
+        payload: fullPayload,
+        summary: `Add person: ${payload.name}`,
+        status: "pending",
+        createdAt: new Date().toISOString(),
+      };
+      setSuggestions((prev) => [optimisticSug, ...prev]);
+      setSelectedPersonId(provisionalPersonId);
+
       const res = await fetch("/api/suggestions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: "add_person",
-          payload: payload as AddPersonPayload,
+          payload: fullPayload,
         }),
       });
       if (res.ok) {
         const { suggestion } = (await res.json()) as { suggestion: EditSuggestion };
-        setSuggestions((prev) => [suggestion, ...prev]);
-        const provId = (suggestion.payload as AddPersonPayload).provisionalPersonId;
-        if (provId) setSelectedPersonId(provId);
+        setSuggestions((prev) =>
+          prev.map((s) => (s.id === tempId ? suggestion : s))
+        );
         showToast("Added as pending! Waiting for admin approval.");
+      } else {
+        setSuggestions((prev) => prev.filter((s) => s.id !== tempId));
+        setSelectedPersonId(null);
+        showToast("Failed to submit suggestion.");
       }
     }
   };
@@ -421,6 +465,12 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   };
 
   const handleDeleteSuggestion = async (id: string) => {
+    const prevSuggestions = suggestions;
+    setSuggestions((prev) => prev.filter((s) => s.id !== id));
+    if (selectedPendingSuggestion?.id === id) {
+      setSelectedPersonId(null);
+    }
+
     const res = await fetch(`/api/suggestions/${id}`, { method: "DELETE" });
     if (res.ok) {
       const { deletedIds } = (await res.json()) as { deletedIds: string[] };
@@ -430,6 +480,9 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
         setSelectedPersonId(null);
       }
       showToast("Suggestion deleted.");
+    } else {
+      setSuggestions(prevSuggestions);
+      showToast("Failed to delete suggestion.");
     }
   };
 
