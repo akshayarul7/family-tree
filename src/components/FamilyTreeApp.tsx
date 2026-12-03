@@ -987,31 +987,18 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
               </span>
             )}
             {selectedPersonId && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowOnlyPath((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-sm backdrop-blur transition-colors ${
-                    showOnlyPath
-                      ? "border-teal-500 bg-teal-600 text-white"
-                      : "border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  <GitBranch className="h-3.5 w-3.5" />
-                  {showOnlyPath ? "Showing Path Only" : "Show Only Path"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedPersonId(null);
-                    setShowOnlyPath(false);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm hover:bg-slate-50"
-                >
-                  <X className="h-3.5 w-3.5" />
-                  Clear Highlight
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => setShowOnlyPath((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-sm backdrop-blur transition-colors ${
+                  showOnlyPath
+                    ? "border-teal-500 bg-teal-600 text-white"
+                    : "border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <GitBranch className="h-3.5 w-3.5" />
+                {showOnlyPath ? "Showing Path Only" : "Show Only Path"}
+              </button>
             )}
           </div>
 
