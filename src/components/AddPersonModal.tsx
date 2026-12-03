@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { X } from "lucide-react";
+import { Camera, X } from "lucide-react";
+import { resizeImageFileToDataUrl } from "@/lib/imageResize";
 import type { Gender, Person, RelativeRole, UserRole } from "@/types/family";
 
 interface AddPersonModalProps {
@@ -14,6 +15,7 @@ interface AddPersonModalProps {
     gender: Gender;
     birthDate?: string;
     birthYear?: number;
+    photoUrl?: string;
     anchorPersonId?: string;
     role?: RelativeRole;
   }) => void;
@@ -36,10 +38,22 @@ export function AddPersonModal({
   const [name, setName] = useState("");
   const [gender, setGender] = useState<Gender>("male");
   const [birthDate, setBirthDate] = useState("");
+  const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
 
   const baseTitle =
     anchorPerson && role ? `${ROLE_TITLES[role]} of ${anchorPerson.name}` : "Add Family Member";
   const title = userRole === "admin" ? baseTitle : `Suggest: ${baseTitle}`;
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const resized = await resizeImageFileToDataUrl(file, 128);
+      setPhotoUrl(resized);
+    } catch {
+      // Ignore invalid image
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +64,7 @@ export function AddPersonModal({
       gender,
       birthDate: birthDate || undefined,
       birthYear: Number.isFinite(derivedYear) ? derivedYear : undefined,
+      photoUrl,
       anchorPersonId: anchorPerson?.id,
       role,
     });
@@ -71,6 +86,37 @@ export function AddPersonModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-5">
+          <div className="flex items-center gap-3">
+            <label className="relative flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed border-slate-300 bg-slate-50 text-slate-400 hover:border-teal-500 hover:text-teal-600">
+              {photoUrl ? (
+                <img src={photoUrl} alt="Preview" className="h-full w-full object-cover" />
+              ) : (
+                <Camera className="h-5 w-5" />
+              )}
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoChange}
+                className="hidden"
+              />
+            </label>
+            <div className="flex-1">
+              <p className="text-xs font-medium text-slate-700">Profile Photo (optional)</p>
+              <p className="text-[11px] text-slate-400">
+                Shown in Face Bubble & Card views
+              </p>
+              {photoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setPhotoUrl(undefined)}
+                  className="mt-0.5 text-[11px] font-medium text-rose-600 hover:underline"
+                >
+                  Remove photo
+                </button>
+              )}
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-medium text-slate-700">
               Full Name <span className="text-rose-500">*</span>

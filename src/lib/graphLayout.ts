@@ -3,9 +3,12 @@ import type { Edge, Node } from "@xyflow/react";
 import type { FamilyTreeData, Person, RelativeRole, Union } from "@/types/family";
 import { resolveRelationshipLabel, type ResolvedRelationship } from "@/lib/kinship";
 
+export type TreeViewMode = "cards" | "bubbles";
+
 export interface PersonNodeData extends Record<string, unknown> {
   person: Person;
   relationship: ResolvedRelationship;
+  viewMode: TreeViewMode;
   isViewer: boolean;
   isSelected: boolean;
   isOnActivePath: boolean;
@@ -27,8 +30,11 @@ const elk = new ELK();
 
 export const PERSON_NODE_WIDTH = 220;
 export const PERSON_NODE_HEIGHT = 92;
+export const BUBBLE_NODE_WIDTH = 84;
+export const BUBBLE_NODE_HEIGHT = 76;
 export const UNION_NODE_SIZE = 22;
 export const COUPLE_GAP = 28;
+export const BUBBLE_COUPLE_GAP = 20;
 
 function getSortYear(p: Person): number {
   if (p.birthDate) {
@@ -154,6 +160,7 @@ export async function buildLayoutedGraph(params: {
   selectedPersonId: string | null;
   expandedInLawIds: Set<string>;
   expandAllInLaws: boolean;
+  viewMode?: TreeViewMode;
   showOnlyPath?: boolean;
   pendingPersonIds?: Set<string>;
   onToggleInLaw: (personId: string) => void;
@@ -169,11 +176,16 @@ export async function buildLayoutedGraph(params: {
     selectedPersonId,
     expandedInLawIds,
     expandAllInLaws,
+    viewMode = "cards",
     showOnlyPath,
     pendingPersonIds,
     onToggleInLaw,
     onQuickAdd,
   } = params;
+
+  const nodeW = viewMode === "bubbles" ? BUBBLE_NODE_WIDTH : PERSON_NODE_WIDTH;
+  const nodeH = viewMode === "bubbles" ? BUBBLE_NODE_HEIGHT : PERSON_NODE_HEIGHT;
+  const coupleGap = viewMode === "bubbles" ? BUBBLE_COUPLE_GAP : COUPLE_GAP;
 
   if (data.people.length === 0 || !viewerId) {
     return {
@@ -267,8 +279,8 @@ export async function buildLayoutedGraph(params: {
   for (const u of coupleUnions) {
     elkChildren.push({
       id: `couple:${u.id}`,
-      width: PERSON_NODE_WIDTH * 2 + COUPLE_GAP,
-      height: PERSON_NODE_HEIGHT,
+      width: nodeW * 2 + coupleGap,
+      height: nodeH,
     });
   }
 
@@ -276,8 +288,8 @@ export async function buildLayoutedGraph(params: {
     if (!personToCoupleNodeId.has(p.id)) {
       elkChildren.push({
         id: `person:${p.id}`,
-        width: PERSON_NODE_WIDTH,
-        height: PERSON_NODE_HEIGHT,
+        width: nodeW,
+        height: nodeH,
       });
     }
   }
@@ -311,8 +323,8 @@ export async function buildLayoutedGraph(params: {
     layoutOptions: {
       "elk.algorithm": "layered",
       "elk.direction": "DOWN",
-      "elk.spacing.nodeNode": "82",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "84",
+      "elk.spacing.nodeNode": viewMode === "bubbles" ? "34" : "82",
+      "elk.layered.spacing.nodeNodeBetweenLayers": viewMode === "bubbles" ? "54" : "84",
       "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
     },
@@ -325,7 +337,7 @@ export async function buildLayoutedGraph(params: {
     unitPosMap.set(child.id, {
       x: child.x ?? 0,
       y: child.y ?? 0,
-      width: child.width ?? PERSON_NODE_WIDTH,
+      width: child.width ?? nodeW,
     });
   }
 
@@ -362,7 +374,7 @@ export async function buildLayoutedGraph(params: {
   }
 
   for (const u of coupleUnions) {
-    const box = unitPosMap.get(`couple:${u.id}`) ?? { x: 0, y: 0, width: PERSON_NODE_WIDTH * 2 + COUPLE_GAP };
+    const box = unitPosMap.get(`couple:${u.id}`) ?? { x: 0, y: 0, width: nodeW * 2 + coupleGap };
     const p1ParentX = avgParentCenterX(u.partner1Id);
     const p2ParentX = avgParentCenterX(u.partner2Id);
     const boxCenterX = box.x + box.width / 2;
@@ -385,7 +397,7 @@ export async function buildLayoutedGraph(params: {
 
     coupleOrderMap.set(u.id, { leftId, rightId });
     personPosMap.set(leftId, { x: box.x, y: box.y });
-    personPosMap.set(rightId, { x: box.x + PERSON_NODE_WIDTH + COUPLE_GAP, y: box.y });
+    personPosMap.set(rightId, { x: box.x + nodeW + coupleGap, y: box.y });
   }
 
   const flowNodes: Node[] = [];
@@ -406,6 +418,7 @@ export async function buildLayoutedGraph(params: {
     const nodeData: PersonNodeData = {
       person: p,
       relationship,
+      viewMode,
       isViewer: p.id === viewerId,
       isSelected: p.id === selectedPersonId,
       isOnActivePath,
@@ -446,8 +459,8 @@ export async function buildLayoutedGraph(params: {
       id: unionNodeId,
       type: "union",
       position: {
-        x: box.x + PERSON_NODE_WIDTH + (COUPLE_GAP - UNION_NODE_SIZE) / 2,
-        y: box.y + (PERSON_NODE_HEIGHT - UNION_NODE_SIZE) / 2,
+        x: box.x + nodeW + (coupleGap - UNION_NODE_SIZE) / 2,
+        y: box.y + (viewMode === "bubbles" ? 26 - UNION_NODE_SIZE / 2 : (nodeH - UNION_NODE_SIZE) / 2),
       },
       draggable: false,
       selectable: false,

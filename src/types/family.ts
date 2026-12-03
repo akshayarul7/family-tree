@@ -11,6 +11,7 @@ export interface Person {
   gender: Gender;
   birthDate?: string;
   birthYear?: number;
+  photoUrl?: string;
   location?: string;
   bio?: string;
   authUserId?: string;
@@ -87,6 +88,7 @@ export interface AddPersonPayload {
   gender: Gender;
   birthDate?: string;
   birthYear?: number;
+  photoUrl?: string;
   anchorPersonId?: string;
   role?: RelativeRole;
   provisionalPersonId?: string;

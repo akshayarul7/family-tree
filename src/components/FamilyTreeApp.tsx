@@ -15,10 +15,12 @@ import {
 } from "@xyflow/react";
 import {
   Bell,
+  CircleUser,
   Crosshair,
   Download,
   Eye,
   GitBranch,
+  LayoutGrid,
   LogOut,
   Search,
   Shield,
@@ -37,9 +39,12 @@ import {
 } from "@/lib/treeMutations";
 import {
   applyPathHighlight,
+  BUBBLE_NODE_HEIGHT,
+  BUBBLE_NODE_WIDTH,
   buildLayoutedGraph,
   PERSON_NODE_HEIGHT,
   PERSON_NODE_WIDTH,
+  type TreeViewMode,
 } from "@/lib/graphLayout";
 import { resolveRelationshipLabel } from "@/lib/kinship";
 import type {
@@ -94,6 +99,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   const [hoveredPersonId, setHoveredPersonId] = useState<string | null>(null);
   const [expandedInLawIds, setExpandedInLawIds] = useState<Set<string>>(() => new Set());
   const [expandAllInLaws, setExpandAllInLaws] = useState(false);
+  const [viewMode, setViewMode] = useState<TreeViewMode>("cards");
   const [showOnlyPath, setShowOnlyPath] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -192,24 +198,25 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
 
   useEffect(() => {
     let cancelled = false;
-    buildLayoutedGraph({
-      data: displayTree,
-      viewerId,
-      selectedPersonId: showOnlyPath ? selectedPersonId : null,
-      expandedInLawIds,
-      expandAllInLaws,
-      showOnlyPath,
-      pendingPersonIds,
-      onToggleInLaw: handleToggleInLaw,
-      onQuickAdd: handleQuickAdd,
-    }).then((result) => {
-      if (cancelled) return;
-      setLayoutNodes(result.nodes);
-      setLayoutEdges(result.edges);
-      if (showOnlyPath) {
-        setTimeout(() => fitView({ padding: 0.25, duration: 350 }), 40);
-      }
-    });
+      buildLayoutedGraph({
+        data: displayTree,
+        viewerId,
+        selectedPersonId: showOnlyPath ? selectedPersonId : null,
+        expandedInLawIds,
+        expandAllInLaws,
+        viewMode,
+        showOnlyPath,
+        pendingPersonIds,
+        onToggleInLaw: handleToggleInLaw,
+        onQuickAdd: handleQuickAdd,
+      }).then((result) => {
+        if (cancelled) return;
+        setLayoutNodes(result.nodes);
+        setLayoutEdges(result.edges);
+        if (showOnlyPath) {
+          setTimeout(() => fitView({ padding: 0.25, duration: 350 }), 40);
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -219,6 +226,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     selectedPersonId,
     expandedInLawIds,
     expandAllInLaws,
+    viewMode,
     showOnlyPath,
     pendingPersonIds,
     handleToggleInLaw,
@@ -253,13 +261,14 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     (personId: string) => {
       const target = nodes.find((n) => n.id === personId);
       if (!target) return;
-      setCenter(
-        target.position.x + PERSON_NODE_WIDTH / 2,
-        target.position.y + PERSON_NODE_HEIGHT / 2,
-        { zoom: 1.05, duration: 450 }
-      );
+      const w = viewMode === "bubbles" ? BUBBLE_NODE_WIDTH : PERSON_NODE_WIDTH;
+      const h = viewMode === "bubbles" ? BUBBLE_NODE_HEIGHT : PERSON_NODE_HEIGHT;
+      setCenter(target.position.x + w / 2, target.position.y + h / 2, {
+        zoom: 1.05,
+        duration: 450,
+      });
     },
-    [nodes, setCenter]
+    [nodes, setCenter, viewMode]
   );
 
   const initialCenteredRef = useRef(false);
@@ -424,6 +433,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     gender: Gender;
     birthDate?: string;
     birthYear?: number;
+    photoUrl?: string;
     anchorPersonId?: string;
     role?: RelativeRole;
   }) => {
@@ -917,6 +927,31 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
             >
               <Crosshair className="h-3.5 w-3.5 text-teal-600" />
               Center on Me
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode((m) => (m === "cards" ? "bubbles" : "cards"));
+                setTimeout(() => fitView({ padding: 0.18, duration: 350 }), 120);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur transition-colors ${
+                viewMode === "bubbles"
+                  ? "border-teal-500 bg-teal-600 text-white"
+                  : "border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50"
+              }`}
+              title="Switch between detailed Cards and compact Face Bubbles"
+            >
+              {viewMode === "bubbles" ? (
+                <>
+                  <CircleUser className="h-3.5 w-3.5" />
+                  View: Bubbles
+                </>
+              ) : (
+                <>
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  View: Cards
+                </>
+              )}
             </button>
             <button
               type="button"

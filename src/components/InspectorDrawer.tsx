@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import {
   ArrowRight,
   Calendar,
+  Camera,
   Crosshair,
   Eye,
   Pencil,
@@ -12,6 +13,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { resizeImageFileToDataUrl } from "@/lib/imageResize";
 import type {
   EditSuggestion,
   FamilyTreeData,
@@ -75,6 +77,7 @@ export function InspectorDrawer({
   const [nameDraft, setNameDraft] = useState(person.name);
   const [genderDraft, setGenderDraft] = useState<Gender>(person.gender);
   const [birthDateDraft, setBirthDateDraft] = useState(person.birthDate ?? "");
+  const [photoDraft, setPhotoDraft] = useState<string | undefined>(person.photoUrl);
 
   useEffect(() => {
     setEditingLabel(false);
@@ -83,6 +86,7 @@ export function InspectorDrawer({
     setNameDraft(person.name);
     setGenderDraft(person.gender);
     setBirthDateDraft(person.birthDate ?? "");
+    setPhotoDraft(person.photoUrl);
   }, [person, relationship.label]);
 
   const handleSaveLabel = (e: React.FormEvent) => {
@@ -112,6 +116,7 @@ export function InspectorDrawer({
       gender: genderDraft,
       birthDate: birthDateDraft || undefined,
       birthYear: Number.isFinite(derivedYear) ? derivedYear : undefined,
+      photoUrl: photoDraft,
     });
     setEditingProfile(false);
   };
@@ -359,6 +364,41 @@ export function InspectorDrawer({
 
           {editingProfile ? (
             <form onSubmit={handleSaveProfile} className="space-y-3">
+              <div className="flex items-center gap-3">
+                <label className="relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed border-slate-300 bg-slate-50 text-slate-400 hover:border-teal-500 hover:text-teal-600">
+                  {photoDraft ? (
+                    <img src={photoDraft} alt="Preview" className="h-full w-full object-cover" />
+                  ) : (
+                    <Camera className="h-4 w-4" />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      try {
+                        setPhotoDraft(await resizeImageFileToDataUrl(f, 128));
+                      } catch {
+                        // Ignore invalid image
+                      }
+                    }}
+                    className="hidden"
+                  />
+                </label>
+                <div className="text-xs">
+                  <p className="font-medium text-slate-700">Profile Photo</p>
+                  {photoDraft && (
+                    <button
+                      type="button"
+                      onClick={() => setPhotoDraft(undefined)}
+                      className="text-[11px] text-rose-600 hover:underline"
+                    >
+                      Remove photo
+                    </button>
+                  )}
+                </div>
+              </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600">Full Name</label>
                 <input

@@ -64,10 +64,12 @@ async function ensurePgTables(pool: Pool): Promise<void> {
       gender TEXT NOT NULL,
       birth_date TEXT,
       birth_year INTEGER,
+      photo_url TEXT,
       location TEXT,
       bio TEXT
     );
     ALTER TABLE people ADD COLUMN IF NOT EXISTS birth_date TEXT;
+    ALTER TABLE people ADD COLUMN IF NOT EXISTS photo_url TEXT;
     CREATE TABLE IF NOT EXISTS unions (
       id TEXT PRIMARY KEY,
       partner1_id TEXT NOT NULL,
@@ -176,9 +178,10 @@ async function readDbPg(pool: Pool): Promise<FamilyDatabase> {
         gender: string;
         birth_date: string | null;
         birth_year: number | null;
+        photo_url: string | null;
         location: string | null;
         bio: string | null;
-      }>("SELECT id, name, nickname, gender, birth_date, birth_year, location, bio FROM people"),
+      }>("SELECT id, name, nickname, gender, birth_date, birth_year, photo_url, location, bio FROM people"),
       pool.query<{ id: string; partner1_id: string; partner2_id: string; status: string }>(
         "SELECT id, partner1_id, partner2_id, status FROM unions"
       ),
@@ -241,6 +244,7 @@ async function readDbPg(pool: Pool): Promise<FamilyDatabase> {
         gender: r.gender as Gender,
         birthDate: r.birth_date ?? undefined,
         birthYear: r.birth_year ?? undefined,
+        photoUrl: r.photo_url ?? undefined,
         location: r.location ?? undefined,
         bio: r.bio ?? undefined,
       })),
@@ -319,8 +323,8 @@ async function writeDbPg(pool: Pool, db: FamilyDatabase): Promise<void> {
 
     if (db.tree.people.length > 0) {
       await client.query(
-        `INSERT INTO people (id, name, nickname, gender, birth_date, birth_year, location, bio)
-         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::int[], $7::text[], $8::text[])`,
+        `INSERT INTO people (id, name, nickname, gender, birth_date, birth_year, photo_url, location, bio)
+         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::int[], $7::text[], $8::text[], $9::text[])`,
         [
           db.tree.people.map((p) => p.id),
           db.tree.people.map((p) => p.name),
@@ -328,6 +332,7 @@ async function writeDbPg(pool: Pool, db: FamilyDatabase): Promise<void> {
           db.tree.people.map((p) => p.gender),
           db.tree.people.map((p) => p.birthDate ?? null),
           db.tree.people.map((p) => p.birthYear ?? null),
+          db.tree.people.map((p) => p.photoUrl ?? null),
           db.tree.people.map((p) => p.location ?? null),
           db.tree.people.map((p) => p.bio ?? null),
         ]

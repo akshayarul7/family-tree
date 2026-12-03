@@ -20,6 +20,7 @@ export function applyAddPerson(
     gender: payload.gender,
     birthDate: payload.birthDate,
     birthYear: Number.isFinite(derivedYear) ? derivedYear : undefined,
+    photoUrl: payload.photoUrl,
   };
 
   const nextUnions = [...prev.unions];
