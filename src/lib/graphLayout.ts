@@ -241,6 +241,20 @@ export async function buildLayoutedGraph(params: {
   if (showOnlyPath && selectedPersonId && activePathNodeIds.size > 0) {
     visibleIds.clear();
     for (const id of activePathNodeIds) visibleIds.add(id);
+    if (selectedRel?.path) {
+      for (const step of selectedRel.path) {
+        if (step.relation === "sibling") {
+          const fromParents = data.parentChild.filter((pc) => pc.childId === step.fromId);
+          const toParents = data.parentChild.filter((pc) => pc.childId === step.toId);
+          const shared = fromParents.find((a) =>
+            toParents.some((b) => b.parentId === a.parentId)
+          );
+          if (shared) {
+            visibleIds.add(shared.parentId);
+          }
+        }
+      }
+    }
   }
 
   // Sort people deterministically so layout never depends on insertion order
