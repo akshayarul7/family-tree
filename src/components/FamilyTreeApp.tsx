@@ -94,7 +94,6 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   const [hoveredPersonId, setHoveredPersonId] = useState<string | null>(null);
   const [expandedInLawIds, setExpandedInLawIds] = useState<Set<string>>(() => new Set());
   const [expandAllInLaws, setExpandAllInLaws] = useState(false);
-  const [collapsedBranchIds, setCollapsedBranchIds] = useState<Set<string>>(() => new Set());
   const [showOnlyPath, setShowOnlyPath] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -183,15 +182,6 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     [pendingPersonToSuggestionId]
   );
 
-  const handleToggleBranch = useCallback((personId: string) => {
-    setCollapsedBranchIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(personId)) next.delete(personId);
-      else next.add(personId);
-      return next;
-    });
-  }, []);
-
   const handleQuickAdd = useCallback((personId: string, role: RelativeRole) => {
     setAddModal({ open: true, anchorPersonId: personId, role });
   }, []);
@@ -208,11 +198,9 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
       selectedPersonId: showOnlyPath ? selectedPersonId : null,
       expandedInLawIds,
       expandAllInLaws,
-      collapsedBranchIds,
       showOnlyPath,
       pendingPersonIds,
       onToggleInLaw: handleToggleInLaw,
-      onToggleBranch: handleToggleBranch,
       onQuickAdd: handleQuickAdd,
     }).then((result) => {
       if (cancelled) return;
@@ -231,11 +219,9 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     selectedPersonId,
     expandedInLawIds,
     expandAllInLaws,
-    collapsedBranchIds,
     showOnlyPath,
     pendingPersonIds,
     handleToggleInLaw,
-    handleToggleBranch,
     handleQuickAdd,
     fitView,
   ]);

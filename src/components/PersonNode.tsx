@@ -2,7 +2,7 @@
 
 import React, { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { ChevronDown, ChevronRight, Minus, Pencil, Plus, User } from "lucide-react";
+import { ChevronDown, ChevronRight, Pencil, Plus, User } from "lucide-react";
 import type { PersonNodeData } from "@/lib/graphLayout";
 
 function getInitials(name: string): string {
@@ -55,10 +55,6 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
     hiddenInLawCount,
     isInLawExpanded,
     onToggleInLaw,
-    hasChildren,
-    hiddenDescendantCount,
-    isBranchCollapsed,
-    onToggleBranch,
     onQuickAdd,
   } = data as PersonNodeData;
 
@@ -187,37 +183,6 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
           </div>
         </div>
       </div>
-
-      {hasChildren && (
-        <button
-          type="button"
-          title={
-            isBranchCollapsed
-              ? `Expand branch (+${hiddenDescendantCount})`
-              : "Collapse descendants branch"
-          }
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleBranch(person.id);
-          }}
-          className={`mt-2 flex w-full items-center justify-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-all ${
-            isBranchCollapsed
-              ? "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
-              : "hidden border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 group-hover:flex"
-          }`}
-        >
-          {isBranchCollapsed ? (
-            <>
-              <ChevronRight className="h-3 w-3" />+{hiddenDescendantCount} in branch
-            </>
-          ) : (
-            <>
-              <Minus className="h-3 w-3" />
-              Collapse branch
-            </>
-          )}
-        </button>
-      )}
 
       {hiddenInLawCount > 0 && (
         <button
