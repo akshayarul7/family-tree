@@ -28,12 +28,40 @@ export function applyAddPerson(
   const role = payload.role;
 
   if (anchorId && role === "spouse") {
+    const unionId = `u-${newId}`;
+    const hadPriorUnion = prev.unions.some(
+      (u) => u.partner1Id === anchorId || u.partner2Id === anchorId
+    );
     nextUnions.push({
-      id: `u-${newId}`,
+      id: unionId,
       partner1Id: anchorId,
       partner2Id: newId,
       status: "married",
     });
+
+    // If this is their first union, link any existing single-parent children to both partners
+    if (!hadPriorUnion) {
+      let addedIdx = 0;
+      for (let i = 0; i < nextPc.length; i++) {
+        const pc = nextPc[i];
+        if (pc.parentId === anchorId && !pc.unionId) {
+          nextPc[i] = { ...pc, unionId };
+          const alreadyLinked = nextPc.some(
+            (other) => other.parentId === newId && other.childId === pc.childId
+          );
+          if (!alreadyLinked) {
+            addedIdx++;
+            nextPc.push({
+              id: `pc-${newId}-sp-${addedIdx}`,
+              parentId: newId,
+              childId: pc.childId,
+              unionId,
+              kind: pc.kind,
+            });
+          }
+        }
+      }
+    }
   } else if (anchorId && role === "child") {
     const union = prev.unions.find(
       (u) => u.partner1Id === anchorId || u.partner2Id === anchorId

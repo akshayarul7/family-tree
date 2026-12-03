@@ -94,6 +94,8 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   const [hoveredPersonId, setHoveredPersonId] = useState<string | null>(null);
   const [expandedInLawIds, setExpandedInLawIds] = useState<Set<string>>(() => new Set());
   const [expandAllInLaws, setExpandAllInLaws] = useState(false);
+  const [collapsedBranchIds, setCollapsedBranchIds] = useState<Set<string>>(() => new Set());
+  const [showOnlyPath, setShowOnlyPath] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [sideFilter, setSideFilter] = useState<"all" | "blood" | "in-law">("all");
@@ -181,25 +183,44 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     [pendingPersonToSuggestionId]
   );
 
+  const handleToggleBranch = useCallback((personId: string) => {
+    setCollapsedBranchIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(personId)) next.delete(personId);
+      else next.add(personId);
+      return next;
+    });
+  }, []);
+
   const handleQuickAdd = useCallback((personId: string, role: RelativeRole) => {
     setAddModal({ open: true, anchorPersonId: personId, role });
   }, []);
+
+  useEffect(() => {
+    if (!selectedPersonId) setShowOnlyPath(false);
+  }, [selectedPersonId]);
 
   useEffect(() => {
     let cancelled = false;
     buildLayoutedGraph({
       data: displayTree,
       viewerId,
-      selectedPersonId: null,
+      selectedPersonId: showOnlyPath ? selectedPersonId : null,
       expandedInLawIds,
       expandAllInLaws,
+      collapsedBranchIds,
+      showOnlyPath,
       pendingPersonIds,
       onToggleInLaw: handleToggleInLaw,
+      onToggleBranch: handleToggleBranch,
       onQuickAdd: handleQuickAdd,
     }).then((result) => {
       if (cancelled) return;
       setLayoutNodes(result.nodes);
       setLayoutEdges(result.edges);
+      if (showOnlyPath) {
+        setTimeout(() => fitView({ padding: 0.25, duration: 350 }), 40);
+      }
     });
     return () => {
       cancelled = true;
@@ -207,11 +228,16 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   }, [
     displayTree,
     viewerId,
+    selectedPersonId,
     expandedInLawIds,
     expandAllInLaws,
+    collapsedBranchIds,
+    showOnlyPath,
     pendingPersonIds,
     handleToggleInLaw,
+    handleToggleBranch,
     handleQuickAdd,
+    fitView,
   ]);
 
   // Synchronously apply selection or hover path preview without re-running ELK
@@ -940,14 +966,31 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
               </span>
             )}
             {selectedPersonId && (
-              <button
-                type="button"
-                onClick={() => setSelectedPersonId(null)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm hover:bg-slate-50"
-              >
-                <X className="h-3.5 w-3.5" />
-                Clear Highlight
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowOnlyPath((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-sm backdrop-blur transition-colors ${
+                    showOnlyPath
+                      ? "border-teal-500 bg-teal-600 text-white"
+                      : "border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  <GitBranch className="h-3.5 w-3.5" />
+                  {showOnlyPath ? "Showing Path Only" : "Show Only Path"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPersonId(null);
+                    setShowOnlyPath(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm hover:bg-slate-50"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Clear Highlight
+                </button>
+              </>
             )}
           </div>
 

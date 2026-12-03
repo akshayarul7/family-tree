@@ -2,7 +2,7 @@
 
 import React, { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { ChevronDown, ChevronRight, Pencil, Plus, User } from "lucide-react";
+import { ChevronDown, ChevronRight, Minus, Pencil, Plus, User } from "lucide-react";
 import type { PersonNodeData } from "@/lib/graphLayout";
 
 function getInitials(name: string): string {
@@ -27,6 +27,22 @@ function getSideBadgeClasses(side: string, isViewer: boolean): string {
   }
 }
 
+function getSideAccentClass(side: string, isViewer: boolean): string {
+  if (isViewer) return "border-l-teal-600";
+  switch (side) {
+    case "paternal":
+      return "border-l-amber-400";
+    case "maternal":
+      return "border-l-emerald-500";
+    case "in-law":
+      return "border-l-rose-400";
+    case "direct":
+      return "border-l-sky-500";
+    default:
+      return "border-l-slate-300";
+  }
+}
+
 export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
   const {
     person,
@@ -39,6 +55,10 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
     hiddenInLawCount,
     isInLawExpanded,
     onToggleInLaw,
+    hasChildren,
+    hiddenDescendantCount,
+    isBranchCollapsed,
+    onToggleBranch,
     onQuickAdd,
   } = data as PersonNodeData;
 
@@ -67,9 +87,11 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
       ? "opacity-65 hover:opacity-90"
       : "opacity-100";
 
+  const sideAccent = getSideAccentClass(relationship.side, isViewer);
+
   return (
     <div
-      className={`group relative w-[220px] cursor-pointer rounded-xl border bg-white px-3 py-2.5 transition-all duration-200 ${borderStyle} ${opacityClass}`}
+      className={`group relative w-[220px] cursor-pointer rounded-xl border border-l-4 ${sideAccent} bg-white px-3 py-2.5 transition-all duration-200 ${borderStyle} ${opacityClass}`}
     >
       {/* Quick-add hover buttons */}
       <button
@@ -165,6 +187,37 @@ export const PersonNode = memo(function PersonNode({ data }: NodeProps) {
           </div>
         </div>
       </div>
+
+      {hasChildren && (
+        <button
+          type="button"
+          title={
+            isBranchCollapsed
+              ? `Expand branch (+${hiddenDescendantCount})`
+              : "Collapse descendants branch"
+          }
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleBranch(person.id);
+          }}
+          className={`mt-2 flex w-full items-center justify-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-all ${
+            isBranchCollapsed
+              ? "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
+              : "hidden border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 group-hover:flex"
+          }`}
+        >
+          {isBranchCollapsed ? (
+            <>
+              <ChevronRight className="h-3 w-3" />+{hiddenDescendantCount} in branch
+            </>
+          ) : (
+            <>
+              <Minus className="h-3 w-3" />
+              Collapse branch
+            </>
+          )}
+        </button>
+      )}
 
       {hiddenInLawCount > 0 && (
         <button

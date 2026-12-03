@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findShortestPath, resolveRelationshipLabel } from "@/lib/kinship";
-import { SEED_FAMILY_DATA } from "@/data/seedFamily";
+import { applyAddPerson } from "@/lib/treeMutations";
+import { BLANK_FAMILY_DATA, SEED_FAMILY_DATA } from "@/data/seedFamily";
 
 describe("kinship engine", () => {
   it("resolves self as Me", () => {
@@ -69,5 +70,28 @@ describe("kinship engine", () => {
     const res = resolveRelationshipLabel(withBlank, "arjun", "divya");
     expect(res.isCustom).toBe(true);
     expect(res.label).toBe("");
+  });
+
+  it("links existing single-parent children when adding a spouse", () => {
+    const t0 = applyAddPerson(BLANK_FAMILY_DATA, { name: "Child", gender: "male" });
+    const t1 = applyAddPerson(t0.nextTree, {
+      name: "Dad",
+      gender: "male",
+      anchorPersonId: t0.newPersonId,
+      role: "parent",
+    });
+    const t2 = applyAddPerson(t1.nextTree, {
+      name: "Mom",
+      gender: "female",
+      anchorPersonId: t1.newPersonId,
+      role: "spouse",
+    });
+
+    expect(t2.nextTree.unions).toHaveLength(1);
+    const childLinks = t2.nextTree.parentChild.filter(
+      (pc) => pc.childId === t0.newPersonId
+    );
+    expect(childLinks).toHaveLength(2);
+    expect(childLinks.every((pc) => pc.unionId === t2.nextTree.unions[0].id)).toBe(true);
   });
 });

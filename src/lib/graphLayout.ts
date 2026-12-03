@@ -14,6 +14,10 @@ export interface PersonNodeData extends Record<string, unknown> {
   hiddenInLawCount: number;
   isInLawExpanded: boolean;
   onToggleInLaw: (personId: string) => void;
+  hasChildren: boolean;
+  hiddenDescendantCount: number;
+  isBranchCollapsed: boolean;
+  onToggleBranch: (personId: string) => void;
   onQuickAdd: (personId: string, role: RelativeRole) => void;
 }
 
@@ -28,7 +32,7 @@ const elk = new ELK();
 export const PERSON_NODE_WIDTH = 220;
 export const PERSON_NODE_HEIGHT = 92;
 export const UNION_NODE_SIZE = 22;
-export const COUPLE_GAP = 44;
+export const COUPLE_GAP = 28;
 
 function getSortYear(p: Person): number {
   if (p.birthDate) {
@@ -154,8 +158,11 @@ export async function buildLayoutedGraph(params: {
   selectedPersonId: string | null;
   expandedInLawIds: Set<string>;
   expandAllInLaws: boolean;
+  collapsedBranchIds?: Set<string>;
+  showOnlyPath?: boolean;
   pendingPersonIds?: Set<string>;
   onToggleInLaw: (personId: string) => void;
+  onToggleBranch?: (personId: string) => void;
   onQuickAdd: (personId: string, role: RelativeRole) => void;
 }): Promise<{
   nodes: Node[];
@@ -168,8 +175,11 @@ export async function buildLayoutedGraph(params: {
     selectedPersonId,
     expandedInLawIds,
     expandAllInLaws,
+    collapsedBranchIds,
+    showOnlyPath,
     pendingPersonIds,
     onToggleInLaw,
+    onToggleBranch,
     onQuickAdd,
   } = params;
 
@@ -223,6 +233,48 @@ export async function buildLayoutedGraph(params: {
     expandAllInLaws,
     forcedVisible
   );
+
+  // Build downward children map for collapsible branches
+  const childrenByParent = new Map<string, string[]>();
+  for (const pc of data.parentChild) {
+    if (!childrenByParent.has(pc.parentId)) childrenByParent.set(pc.parentId, []);
+    childrenByParent.get(pc.parentId)!.push(pc.childId);
+  }
+
+  const getDescendantIds = (rootId: string): Set<string> => {
+    const desc = new Set<string>();
+    const q = [...(childrenByParent.get(rootId) ?? [])];
+    while (q.length > 0) {
+      const curr = q.shift()!;
+      if (desc.has(curr) || curr === rootId) continue;
+      desc.add(curr);
+      for (const nxt of childrenByParent.get(curr) ?? []) {
+        if (!desc.has(nxt)) q.push(nxt);
+      }
+      // Include direct spouse of descendant if not already an ancestor/viewer
+      for (const u of data.unions) {
+        const sp = u.partner1Id === curr ? u.partner2Id : u.partner2Id === curr ? u.partner1Id : null;
+        if (sp && sp !== viewerId && !desc.has(sp)) {
+          desc.add(sp);
+        }
+      }
+    }
+    return desc;
+  };
+
+  if (showOnlyPath && selectedPersonId && activePathNodeIds.size > 0) {
+    visibleIds.clear();
+    for (const id of activePathNodeIds) visibleIds.add(id);
+  } else if (collapsedBranchIds && collapsedBranchIds.size > 0) {
+    for (const rootId of collapsedBranchIds) {
+      const desc = getDescendantIds(rootId);
+      for (const d of desc) {
+        if (!forcedVisible.has(d) && d !== viewerId) {
+          visibleIds.delete(d);
+        }
+      }
+    }
+  }
 
   // Sort people deterministically so layout never depends on insertion order
   const visiblePeople = data.people
@@ -304,8 +356,8 @@ export async function buildLayoutedGraph(params: {
     layoutOptions: {
       "elk.algorithm": "layered",
       "elk.direction": "DOWN",
-      "elk.spacing.nodeNode": "42",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "72",
+      "elk.spacing.nodeNode": "82",
+      "elk.layered.spacing.nodeNodeBetweenLayers": "84",
       "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
     },
@@ -396,6 +448,12 @@ export async function buildLayoutedGraph(params: {
 
     const isOnActivePath = activePathNodeIds.has(p.id);
 
+    const hasChildren = (childrenByParent.get(p.id)?.length ?? 0) > 0;
+    const isBranchCollapsed = Boolean(collapsedBranchIds?.has(p.id));
+    const hiddenDescendantCount = isBranchCollapsed
+      ? Array.from(getDescendantIds(p.id)).filter((id) => !visibleIds.has(id)).length
+      : 0;
+
     const nodeData: PersonNodeData = {
       person: p,
       relationship,
@@ -407,6 +465,10 @@ export async function buildLayoutedGraph(params: {
       hiddenInLawCount,
       isInLawExpanded,
       onToggleInLaw,
+      hasChildren,
+      hiddenDescendantCount,
+      isBranchCollapsed,
+      onToggleBranch: onToggleBranch ?? (() => {}),
       onQuickAdd,
     };
 
