@@ -15,6 +15,7 @@ import {
 } from "@xyflow/react";
 import {
   Bell,
+  Calendar,
   CircleUser,
   Crosshair,
   Download,
@@ -65,6 +66,7 @@ import { AddPersonModal } from "@/components/AddPersonModal";
 import { AuthGate } from "@/components/AuthGate";
 import { SuggestionsModal } from "@/components/SuggestionsModal";
 import { AccountsModal } from "@/components/AccountsModal";
+import { BirthdaysView } from "@/components/BirthdaysView";
 
 const nodeTypes = {
   person: PersonNode,
@@ -99,6 +101,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
   const [hoveredPersonId, setHoveredPersonId] = useState<string | null>(null);
   const [expandedInLawIds, setExpandedInLawIds] = useState<Set<string>>(() => new Set());
   const [expandAllInLaws, setExpandAllInLaws] = useState(false);
+  const [activeTab, setActiveTab] = useState<"tree" | "birthdays">("tree");
   const [viewMode, setViewMode] = useState<TreeViewMode>("cards");
   const [showOnlyPath, setShowOnlyPath] = useState(false);
 
@@ -695,18 +698,47 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-50">
       {/* Top Navigation Bar */}
       <header className="z-20 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-0">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">
-            <GitBranch className="h-4 w-4" />
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">
+              <GitBranch className="h-4 w-4" />
+            </div>
+            <div>
+              <h1 className="text-sm font-bold tracking-tight text-slate-900">Kudumbam</h1>
+              <p className="text-[11px] text-slate-500">
+                {currentUser.name}{" "}
+                <span className="font-medium text-teal-700">
+                  · {isAdmin ? "Admin" : "Family Member"}
+                </span>
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-sm font-bold tracking-tight text-slate-900">Kudumbam</h1>
-            <p className="text-[11px] text-slate-500">
-              {currentUser.name}{" "}
-              <span className="text-teal-700 font-medium">
-                · {isAdmin ? "Admin" : "Family Member"}
-              </span>
-            </p>
+
+          <div className="flex items-center rounded-lg bg-slate-100 p-0.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab("tree")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                activeTab === "tree"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <GitBranch className="h-3.5 w-3.5" />
+              Tree
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("birthdays")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                activeTab === "birthdays"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              Birthdays
+            </button>
           </div>
         </div>
 
@@ -916,7 +948,18 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
       )}
 
       {/* Main Workspace */}
-      <div className="relative flex flex-1 overflow-hidden">
+      {activeTab === "birthdays" ? (
+        <BirthdaysView
+          data={displayTree}
+          viewerId={viewerId}
+          onSelectPersonOnTree={(personId) => {
+            setActiveTab("tree");
+            setSelectedPersonId(personId);
+            setTimeout(() => focusNodeOnCanvas(personId), 150);
+          }}
+        />
+      ) : (
+        <div className="relative flex flex-1 overflow-hidden">
         <div className="relative flex-1">
           {/* Floating Canvas Toolbar */}
           <div className="absolute left-3 top-3 z-10 flex flex-wrap items-center gap-1.5 sm:left-4 sm:top-4 sm:gap-2">
@@ -1093,6 +1136,7 @@ function FamilyTreeCanvas({ currentUser, onLogout }: FamilyTreeCanvasProps) {
           />
         )}
       </div>
+      )}
 
       {/* Add / Suggest Person Modal */}
       {addModal.open && (
